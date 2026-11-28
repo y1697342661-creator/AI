@@ -103,6 +103,8 @@ def _alpaca_request(method: str, path: str, payload: dict[str, Any] | None = Non
         except Exception:
             parsed = {"message": raw}
         return e.code, parsed
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        return 0, {"message": f"network_error: {e}"}
 
 
 def get_alpaca_paper_account() -> dict[str, Any]:
@@ -443,6 +445,106 @@ def _estimate_ref_price(symbol: str, pos_map: dict[str, dict[str, Any]] | None =
     return None
 
 
+def get_alpaca_order_by_client_id(client_order_id: str) -> dict[str, Any] | None:
+    """Lookup an existing order by broker client_order_id for idempotent retry / crash recovery."""
+    cid = str(client_order_id or "").strip()[:48]
+    if not cid:
+        return None
+    code, data = _alpaca_request("GET", f"/v2/orders:by_client_order_id?client_order_id={cid}")
+    if code == 200 and isinstance(data, dict) and data.get("id"):
+        return data
+    return None
+
+
+def get_alpaca_order_by_id(order_id: str) -> tuple[int, Any]:
+    """Fetch latest broker order status by Alpaca order ID."""
+    return _alpaca_request("GET", f"/v2/orders/{order_id}")
+
+
+def wait_for_orders_settled(
+    order_ids: list[str],
+    *,
+    timeout_sec: float = 30.0,
+    poll_interval: float = 1.0,
+) -> tuple[bool, list[dict[str, Any]], str]:
+    """Wait until all submitted sell orders are confirmed `filled` at the broker.
+
+    Returns (all_filled, final_statuses, reason).
+    Any rejected / canceled / expired / partially_filled-at-timeout / network error returns all_filled=False
+    so downstream buy orders are strictly blocked.
+    """
+    clean_ids = [oid for oid in order_ids if oid]
+    if not clean_ids:
+        return True, [], "no_orders"
+
+    _FAIL_TERMINAL = {"rejected", "canceled", "expired", "suspended"}
+    deadline = time.time() + timeout_sec
+    latest: dict[str, dict[str, Any]] = {}
+
+    while True:
+        pending: list[str] = []
+        for oid in clean_ids:
+            if oid in latest and str(latest[oid].get("status", "")).lower() == "filled":
+                continue
+            code, data = get_alpaca_order_by_id(oid)
+            if code != 200 or not isinstance(data, dict):
+                return False, list(latest.values()), f"order_query_failed({oid}, code={code})"
+            latest[oid] = data
+            st = str(data.get("status", "")).lower()
+            if st in _FAIL_TERMINAL:
+                return False, list(latest.values()), f"sell_order_{st}({data.get('symbol', oid)})"
+            if st != "filled":
+                pending.append(oid)
+
+        if not pending:
+            return True, list(latest.values()), "all_filled"
+        if time.time() >= deadline:
+            pending_desc = ",".join(
+                f"{latest[oid].get('symbol', oid)}:{latest[oid].get('status', 'unknown')}"
+                for oid in pending
+            )
+            return False, list(latest.values()), f"sell_settlement_timeout({pending_desc})"
+        time.sleep(poll_interval)
+
+
+def _find_reusable_order(client_order_id: str) -> dict[str, Any] | None:
+    """Return an existing non-failed broker order matching client_order_id (or its -W whole-share variant)."""
+    _DEAD = {"rejected", "canceled", "expired"}
+    for cand in (client_order_id[:48], f"{client_order_id[:46]}-W"):
+        existing = get_alpaca_order_by_client_id(cand)
+        if existing and str(existing.get("status", "")).lower() not in _DEAD:
+            return existing
+    return None
+
+
+def submit_full_exit_order_safe(
+    *,
+    symbol: str,
+    qty: float,
+    est_usd: float,
+    client_order_id: str,
+) -> tuple[bool, int, Any, float, str]:
+    """Submit a full-position liquidation sell order WITH broker-level idempotent `client_order_id`."""
+    sym = symbol.upper()
+    existing = _find_reusable_order(client_order_id)
+    if existing is not None:
+        log.info("Idempotent reuse for full exit %s (cid=%s, status=%s)", sym, client_order_id, existing.get("status"))
+        return True, 200, existing, round(est_usd, 2), "idempotent_reused"
+
+    qty_str = f"{qty:.9f}".rstrip("0").rstrip(".")
+    code, resp = _alpaca_request("POST", "/v2/orders", {
+        "symbol": sym,
+        "qty": qty_str,
+        "side": "sell",
+        "type": "market",
+        "time_in_force": "day",
+        "client_order_id": client_order_id[:48],
+    })
+    if code in (200, 201):
+        return True, code, resp, round(est_usd, 2), "full_exit_qty"
+    return False, code, resp, round(est_usd, 2), "full_exit_qty"
+
+
 def submit_market_order_safe(
     *,
     symbol: str,
@@ -451,13 +553,19 @@ def submit_market_order_safe(
     client_order_id: str,
     pos_map: dict[str, dict[str, Any]] | None = None,
 ) -> tuple[bool, int, Any, float, str]:
-    """Submit a market order with automatic whole-share fallback for non-fractionable stocks.
+    """Submit a market order with idempotent pre-check and automatic whole-share fallback for non-fractionable stocks.
 
     Returns: (ok, http_code, resp, effective_usd, order_mode)
-      order_mode in {"notional", "whole_qty", "whole_qty_fallback", "skipped_untradable", "skipped_below_1_share"}
+      order_mode in {"idempotent_reused", "notional", "whole_qty", "whole_qty_fallback", "skipped_untradable", "skipped_below_1_share"}
     """
     sym = symbol.upper()
     side_l = side.lower()
+
+    existing = _find_reusable_order(client_order_id)
+    if existing is not None:
+        log.info("Idempotent reuse for %s %s (cid=%s, status=%s)", side_l.upper(), sym, client_order_id, existing.get("status"))
+        return True, 200, existing, round(notional_usd, 2), "idempotent_reused"
+
     asset = get_alpaca_asset_info(sym)
     if asset["ok"] and not asset["tradable"]:
         return False, 422, {"message": f"{sym} is not tradable on Alpaca"}, 0.0, "skipped_untradable"
@@ -595,8 +703,11 @@ def sync_screener_alpaca_paper(
 
     actions_planned: list[dict[str, Any]] = []
     orders_executed: list[dict[str, Any]] = []
+    sell_order_ids: list[str] = []
+    sell_submit_failed: list[str] = []
+    signal_date_tag = str(alloc.get("signal_date", "na"))
 
-    # 1) SELLS & FULL EXITS first
+    # 1) SELLS & FULL EXITS first (all carry broker-level idempotent client_order_id)
     for sym in all_syms:
         tw = float(target_weights.get(sym, 0.0))
         cw = float(cur_weights.get(sym, 0.0))
@@ -617,11 +728,16 @@ def sync_screener_alpaca_paper(
             })
             if not dry_run:
                 if is_full_exit:
-                    code, resp = _alpaca_request("DELETE", f"/v2/positions/{sym}")
-                    ok = code in (200, 201)
-                    eff_usd = sell_usd
+                    client_oid = f"scr-{signal_date_tag}-{sym}-X-0"
+                    qty_val = float(pos_map[sym].get("qty") or 0.0)
+                    ok, code, resp, eff_usd, _mode = submit_full_exit_order_safe(
+                        symbol=sym,
+                        qty=qty_val,
+                        est_usd=sell_usd,
+                        client_order_id=client_oid,
+                    )
                 else:
-                    client_oid = f"scr-{alloc.get('signal_date','na')}-{sym}-S-{int(round(tw*10000))}"
+                    client_oid = f"scr-{signal_date_tag}-{sym}-S-{int(round(tw*10000))}"
                     ok, code, resp, eff_usd, _mode = submit_market_order_safe(
                         symbol=sym,
                         side="sell",
@@ -631,8 +747,10 @@ def sync_screener_alpaca_paper(
                     )
                 ord_id = str(resp.get("id", "")) if isinstance(resp, dict) else ""
                 status_txt = str(resp.get("status", resp.get("message", ""))) if isinstance(resp, dict) else str(resp)
-                if ok and eff_usd > 0:
-                    cash += eff_usd * 0.998
+                if ok and ord_id:
+                    sell_order_ids.append(ord_id)
+                elif not ok:
+                    sell_submit_failed.append(f"{sym}:{status_txt}")
                 orders_executed.append({
                     "recorded_at": dt.datetime.now().isoformat(timespec="seconds"),
                     "paper_only": True,
@@ -647,49 +765,89 @@ def sync_screener_alpaca_paper(
                     "status": status_txt,
                 })
 
-    # 2) BUYS second (strictly cash only, zero leverage; larger target weights first)
+    # 1.5) HARD GATE: Verify all sell orders settled (`filled`) and reconcile real broker cash/equity before ANY buy!
+    sells_verified = True
+    buys_blocked = False
+    buys_blocked_reason = ""
+    if not dry_run and (sell_order_ids or sell_submit_failed):
+        if sell_submit_failed:
+            sells_verified = False
+            buys_blocked = True
+            buys_blocked_reason = f"sell_submit_failed({'; '.join(sell_submit_failed)})"
+        else:
+            settled_ok, _settled_rows, settle_reason = wait_for_orders_settled(
+                sell_order_ids, timeout_sec=30.0, poll_interval=1.0
+            )
+            if not settled_ok:
+                sells_verified = False
+                buys_blocked = True
+                buys_blocked_reason = settle_reason
+            else:
+                # Reconcile real post-sell cash & equity from broker (NEVER guess cash += eff_usd * 0.998)
+                refreshed = get_alpaca_paper_account()
+                if not refreshed.get("ok"):
+                    sells_verified = False
+                    buys_blocked = True
+                    buys_blocked_reason = f"post_sell_account_reconcile_failed({refreshed.get('error')})"
+                else:
+                    equity = float(refreshed["equity"])
+                    cash = float(refreshed["cash"])
+                    pos_map = {
+                        str(p["symbol"]).upper(): p
+                        for p in refreshed["positions"]
+                        if _US_TICKER_RE.match(str(p.get("symbol", "")).upper())
+                    }
+                    cur_weights = {
+                        s: (pos_map[s]["market_value"] / equity if (s in pos_map and equity > 0) else 0.0)
+                        for s in all_syms
+                    }
+
+    # 2) BUYS second (strictly reconciled cash only, zero leverage; blocked if sells unverified)
     buy_candidates = sorted(target_weights.keys(), key=lambda s: target_weights[s], reverse=True)
-    for sym in buy_candidates:
-        tw = float(target_weights[sym])
-        cw = float(cur_weights.get(sym, 0.0))
-        if tw - cw >= rebalance_tol:
-            want_usd = (tw - cw) * equity
-            spend_usd = min(want_usd, max(0.0, cash * 0.99))
-            if spend_usd >= min_order_usd:
-                actions_planned.append({
-                    "symbol": sym,
-                    "side": "buy",
-                    "prev_w": round(cw, 4),
-                    "target_w": round(tw, 4),
-                    "est_usd": round(spend_usd, 2),
-                    "full_exit": False,
-                })
-                if not dry_run:
-                    client_oid = f"scr-{alloc.get('signal_date','na')}-{sym}-B-{int(round(tw*10000))}"
-                    ok, code, resp, eff_usd, _mode = submit_market_order_safe(
-                        symbol=sym,
-                        side="buy",
-                        notional_usd=spend_usd,
-                        client_order_id=client_oid,
-                        pos_map=pos_map,
-                    )
-                    ord_id = str(resp.get("id", "")) if isinstance(resp, dict) else ""
-                    status_txt = str(resp.get("status", resp.get("message", ""))) if isinstance(resp, dict) else str(resp)
-                    if ok and eff_usd > 0:
-                        cash = max(0.0, cash - eff_usd)
-                    orders_executed.append({
-                        "recorded_at": dt.datetime.now().isoformat(timespec="seconds"),
-                        "paper_only": True,
-                        "version": ver,
+    if not buys_blocked:
+        for sym in buy_candidates:
+            tw = float(target_weights[sym])
+            cw = float(cur_weights.get(sym, 0.0))
+            if tw - cw >= rebalance_tol:
+                want_usd = (tw - cw) * equity
+                spend_usd = min(want_usd, max(0.0, cash * 0.99))
+                if spend_usd >= min_order_usd:
+                    actions_planned.append({
                         "symbol": sym,
-                        "side": "BUY",
-                        "prev_weight": round(cw, 4),
-                        "target_weight": round(tw, 4),
-                        "notional_usd": round(eff_usd, 2),
-                        "ok": ok,
-                        "ord_id": ord_id,
-                        "status": status_txt,
+                        "side": "buy",
+                        "prev_w": round(cw, 4),
+                        "target_w": round(tw, 4),
+                        "est_usd": round(spend_usd, 2),
+                        "full_exit": False,
                     })
+                    if not dry_run:
+                        client_oid = f"scr-{signal_date_tag}-{sym}-B-{int(round(tw*10000))}"
+                        ok, code, resp, eff_usd, mode = submit_market_order_safe(
+                            symbol=sym,
+                            side="buy",
+                            notional_usd=spend_usd,
+                            client_order_id=client_oid,
+                            pos_map=pos_map,
+                        )
+                        ord_id = str(resp.get("id", "")) if isinstance(resp, dict) else ""
+                        status_txt = str(resp.get("status", resp.get("message", ""))) if isinstance(resp, dict) else str(resp)
+                        if ok and eff_usd > 0 and mode != "idempotent_reused":
+                            cash = max(0.0, cash - eff_usd)
+                        orders_executed.append({
+                            "recorded_at": dt.datetime.now().isoformat(timespec="seconds"),
+                            "paper_only": True,
+                            "version": ver,
+                            "symbol": sym,
+                            "side": "BUY",
+                            "prev_weight": round(cw, 4),
+                            "target_weight": round(tw, 4),
+                            "notional_usd": round(eff_usd, 2),
+                            "ok": ok,
+                            "ord_id": ord_id,
+                            "status": status_txt,
+                        })
+    else:
+        log.warning("Blocking downstream buy orders because sell settlement/reconciliation failed: %s", buys_blocked_reason)
 
     if orders_executed:
         df_ord = pd.read_csv(ALPACA_ORDERS_LOG, encoding="utf-8-sig") if ALPACA_ORDERS_LOG.exists() else pd.DataFrame()
@@ -705,7 +863,7 @@ def sync_screener_alpaca_paper(
     except Exception:  # noqa: BLE001
         log.exception("Failed to persist Alpaca account snapshot")
 
-    all_ok = all(o["ok"] for o in orders_executed) if orders_executed else True
+    all_ok = (not buys_blocked) and (all(o["ok"] for o in orders_executed) if orders_executed else True)
     return {
         "ok": all_ok,
         "paper_only": True,
@@ -719,6 +877,9 @@ def sync_screener_alpaca_paper(
         "cur_weights": {k: round(v, 4) for k, v in cur_weights.items()},
         "target_weights": {k: round(v, 4) for k, v in target_weights.items()},
         "risk_guard": risk_guard,
+        "sells_verified": sells_verified,
+        "buys_blocked": buys_blocked,
+        "buys_blocked_reason": buys_blocked_reason,
         "actions_planned": actions_planned,
         "orders_executed": orders_executed,
     }

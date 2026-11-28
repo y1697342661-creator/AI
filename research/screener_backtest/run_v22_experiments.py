@@ -25,6 +25,29 @@ from mu_quant.screener.engine import _compute_atr, load_screener_config
 from run_screener_backtest import _calc_metrics, _rank_dict, fetch_long_history, precompute_panel
 
 
+def _calc_rolling_12m(nav_series: pd.Series, window: int = 252) -> dict[str, Any]:
+    """Compute rolling 12-month (252 trading day) return & drawdown distribution."""
+    if len(nav_series) < window + 5:
+        return {}
+    roll_ret = (nav_series / nav_series.shift(window) - 1.0).dropna()
+    vals = nav_series.to_numpy(dtype=float)
+    roll_dds: list[float] = []
+    for idx in range(window, len(vals) + 1):
+        sub = vals[idx - window : idx]
+        peaks = np.maximum.accumulate(sub)
+        dd = float(np.min(sub / peaks - 1.0))
+        roll_dds.append(dd)
+    return {
+        "window_days": window,
+        "samples": int(len(roll_ret)),
+        "median_ret_pct": round(float(roll_ret.median() * 100.0), 1),
+        "min_ret_pct": round(float(roll_ret.min() * 100.0), 1),
+        "max_ret_pct": round(float(roll_ret.max() * 100.0), 1),
+        "win_rate_pct": round(float((roll_ret > 0).mean() * 100.0), 1),
+        "worst_12m_dd_pct": round(float(min(roll_dds) * 100.0), 1),
+    }
+
+
 def run_exp(
     panel: dict[str, Any],
     atr_df: pd.DataFrame,
@@ -34,6 +57,7 @@ def run_exp(
     regime_band: float = 0.0,
     defense_slots: int = 2,
     trail_atr_mult: float | None = None,
+    catastrophic_stop_pct: float | None = None,
 ) -> dict[str, Any]:
     dates = panel["dates"]
     start_idx = int(dates.searchsorted(pd.Timestamp("2021-01-04")))
@@ -105,6 +129,11 @@ def run_exp(
                 high_px[sym] = max(high_px.get(sym, px), px)
                 atr_v = atr_df[sym].iat[i] if pd.notna(atr_df[sym].iat[i]) else px * 0.03
                 stop_px[sym] = max(stop_px.get(sym, 0.0), high_px[sym] - trail_atr_mult * atr_v)
+                if px < stop_px[sym]:
+                    stopped_today.add(sym)
+            elif catastrophic_stop_pct is not None:
+                high_px[sym] = max(high_px.get(sym, px), px)
+                stop_px[sym] = max(stop_px.get(sym, 0.0), high_px[sym] * (1.0 - catastrophic_stop_pct))
                 if px < stop_px[sym]:
                     stopped_today.add(sym)
 
@@ -216,9 +245,11 @@ def run_exp(
             tw = {k: v * mt / s_tw for k, v in tw.items()}
         pending_tw = tw
 
-    m = _calc_metrics(pd.Series(dict(nav_s)), trades=trades, turnover=turnover)
+    nav_series = pd.Series(dict(nav_s))
+    m = _calc_metrics(nav_series, trades=trades, turnover=turnover)
     m["regime_switches"] = regime_switches
     m["stop_hits"] = stop_hits
+    m["rolling_12m"] = _calc_rolling_12m(nav_series)
     return m
 
 
@@ -231,23 +262,34 @@ def main() -> None:
     meta = {x["symbol"].upper(): x for x in cfg["universe"]}
 
     exps = [
-        ("Baseline_v2.1 (15bp)",   dict(cost_rate=0.0015, regime_band=0.0,   defense_slots=2, trail_atr_mult=None)),
-        ("E6_Stress_30bp (2x成本)", dict(cost_rate=0.0030, regime_band=0.0,   defense_slots=2, trail_atr_mult=None)),
-        ("E6_Stress_50bp (3.3x)",  dict(cost_rate=0.0050, regime_band=0.0,   defense_slots=2, trail_atr_mult=None)),
-        ("ExpA_RegimeBand_1.5%",   dict(cost_rate=0.0015, regime_band=0.015, defense_slots=2, trail_atr_mult=None)),
-        ("ExpB_Defense_3Slots",    dict(cost_rate=0.0015, regime_band=0.0,   defense_slots=3, trail_atr_mult=None)),
-        ("ExpC_TrailStop_2.5ATR",  dict(cost_rate=0.0015, regime_band=0.0,   defense_slots=2, trail_atr_mult=2.5)),
-        ("ExpC_TrailStop_3.0ATR",  dict(cost_rate=0.0015, regime_band=0.0,   defense_slots=2, trail_atr_mult=3.0)),
+        ("Baseline_v2.1 (15bp)",           dict(cost_rate=0.0015, regime_band=0.0,   defense_slots=2, trail_atr_mult=None)),
+        ("E6_Stress_30bp (2x成本)",         dict(cost_rate=0.0030, regime_band=0.0,   defense_slots=2, trail_atr_mult=None)),
+        ("E6_Stress_50bp (3.3x)",          dict(cost_rate=0.0050, regime_band=0.0,   defense_slots=2, trail_atr_mult=None)),
+        ("ExpA_RegimeBand_1.5%",           dict(cost_rate=0.0015, regime_band=0.015, defense_slots=2, trail_atr_mult=None)),
+        ("ExpB_Defense_3Slots",            dict(cost_rate=0.0015, regime_band=0.0,   defense_slots=3, trail_atr_mult=None)),
+        ("ExpC_TrailStop_2.5ATR",          dict(cost_rate=0.0015, regime_band=0.0,   defense_slots=2, trail_atr_mult=2.5)),
+        ("ExpC_TrailStop_3.0ATR",          dict(cost_rate=0.0015, regime_band=0.0,   defense_slots=2, trail_atr_mult=3.0)),
+        ("Combined_v2.2.0 (ExpA+ExpB)",    dict(cost_rate=0.0015, regime_band=0.015, defense_slots=3, trail_atr_mult=None)),
+        ("Combined_v2.2.0 + Stop18%",      dict(cost_rate=0.0015, regime_band=0.015, defense_slots=3, catastrophic_stop_pct=0.18)),
     ]
 
-    out = {}
-    print(f"{'实验名称':<25} {'年化CAGR':>8} {'最大回撤':>8} {'夏普':>6} {'卡玛':>6} {'2022熊':>7} {'切换':>4} {'止损':>4}")
-    print("-" * 78)
+    out: dict[str, Any] = {}
+    # Benchmarks (SPY / QQQ) on exact same calendar window for apples-to-apples rolling 12m comparison
+    start_ts = pd.Timestamp("2021-01-04")
+    for bsym in ("SPY", "QQQ"):
+        s_nav = panel["close"][bsym].loc[start_ts:].dropna()
+        bm = _calc_metrics(s_nav / s_nav.iloc[0] * 100_000.0, trades=1, turnover=0.0)
+        bm["rolling_12m"] = _calc_rolling_12m(s_nav / s_nav.iloc[0] * 100_000.0)
+        out[f"Benchmark_{bsym}"] = bm
+
+    print(f"{'实验名称':<30} {'年化CAGR':>8} {'最大回撤':>8} {'夏普':>6} {'卡玛':>6} {'2022熊':>7} {'12m胜率':>7} {'切换':>4} {'止损':>4}")
+    print("-" * 92)
     for name, kw in exps:
         m = run_exp(panel, atr_df, meta, **kw)
         out[name] = m
         y22 = f"{m['yearly_pct'].get('2022', 0):+.1f}%"
-        print(f"{name:<25} {m['cagr_pct']:>+7.1f}% {m['max_dd_pct']:>7.1f}% {m['sharpe']:>6.2f} {m['calmar']:>6.2f} {y22:>7} {m['regime_switches']:>4} {m['stop_hits']:>4}")
+        wr = f"{m.get('rolling_12m', {}).get('win_rate_pct', 0):.1f}%"
+        print(f"{name:<30} {m['cagr_pct']:>+7.1f}% {m['max_dd_pct']:>7.1f}% {m['sharpe']:>6.2f} {m['calmar']:>6.2f} {y22:>7} {wr:>7} {m['regime_switches']:>4} {m['stop_hits']:>4}")
 
     (Path(__file__).resolve().parent / "v22_experiments.json").write_text(
         json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8"
