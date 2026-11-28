@@ -523,16 +523,34 @@ def _score_and_tag(records: list[dict[str, Any]], rules: dict[str, Any], benchma
     return records
 
 
-def evaluate_market_regime(records: list[dict[str, Any]], alloc_cfg: dict[str, Any]) -> dict[str, Any]:
-    """Macro + Breadth Market Regime Thermometer controlling Offense vs Defense budgets."""
+def evaluate_market_regime(
+    records: list[dict[str, Any]],
+    alloc_cfg: dict[str, Any],
+    prev_allocation: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Macro + Breadth Market Regime Thermometer with +/-1.5% MA200 hysteresis band."""
     spy = next((r for r in records if r["symbol"] == "SPY"), None)
     qqq = next((r for r in records if r["symbol"] == "QQQ"), None)
     offense_pool = [r for r in records if r["role"] == "offense"]
     offense_above = sum(1 for r in offense_pool if r["above_ma200"])
     offense_breadth = offense_above / max(1, len(offense_pool))
 
-    spy_up = bool(spy and spy["above_ma200"])
-    qqq_up = bool(qqq and qqq["above_ma200"])
+    band = float(alloc_cfg.get("regime_ma200_band", 0.015))
+    prev_spy = prev_allocation.get("spy_above_ma200") if isinstance(prev_allocation, dict) else None
+    prev_qqq = prev_allocation.get("qqq_above_ma200") if isinstance(prev_allocation, dict) else None
+
+    def _hyst_above(row: dict[str, Any] | None, prev_state: Any) -> bool:
+        if not row or row.get("sma200") is None:
+            return False
+        c, ma = float(row["close"]), float(row["sma200"])
+        if band <= 0.0 or prev_state is None:
+            return c > ma
+        if bool(prev_state):
+            return not (c < ma * (1.0 - band))
+        return c > ma * (1.0 + band)
+
+    spy_up = _hyst_above(spy, prev_spy)
+    qqq_up = _hyst_above(qqq, prev_qqq)
 
     if spy_up and qqq_up and offense_breadth >= 0.50:
         regime_key = "BULL_OFFENSE"
@@ -701,6 +719,8 @@ def build_offense_defense_allocation(
                 "next_rebalance_in_days": rem,
                 "regime": regime["regime"],
                 "regime_label": regime["label"],
+                "spy_above_ma200": regime.get("spy_above_ma200"),
+                "qqq_above_ma200": regime.get("qqq_above_ma200"),
                 "selected_symbols": [p["symbol"] for p in held_positions],
                 "target_weights": held_weights,
                 "offense_weight": off_w,
@@ -818,6 +838,8 @@ def build_offense_defense_allocation(
         "next_rebalance_in_days": next_rebal_in_days,
         "regime": regime["regime"],
         "regime_label": regime["label"],
+        "spy_above_ma200": regime.get("spy_above_ma200"),
+        "qqq_above_ma200": regime.get("qqq_above_ma200"),
         "selected_symbols": [p["symbol"] for p in positions],
         "target_weights": target_weights,
         "offense_weight": off_actual,
@@ -927,9 +949,9 @@ def run_screener(
                 errors.append({"symbol": sym, "error": str(exc)})
 
     scored = _score_and_tag(records, rules, benchmark=benchmark)
-    regime = evaluate_market_regime(scored, cfg["allocation"])
-    signal_date = max((r["date"] for r in scored), default="")
     prev_alloc = _load_previous_allocation()
+    regime = evaluate_market_regime(scored, cfg["allocation"], prev_allocation=prev_alloc)
+    signal_date = max((r["date"] for r in scored), default="")
     portfolio_plan = build_offense_defense_allocation(
         scored,
         regime,

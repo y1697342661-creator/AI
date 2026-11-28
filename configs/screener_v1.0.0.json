@@ -1,5 +1,5 @@
 {
-  "version": "screener-v2.1.0",
+  "version": "screener-v2.2.0",
   "name": "美股攻守兼备·全市场漏斗选股与动态配置系统 (零杠杆 · MA200 · DVol风控)",
   "benchmark": "QQQ",
   "macro_benchmarks": ["SPY", "QQQ"],
@@ -28,11 +28,12 @@
   },
   "allocation": {
     "offense_slots": 3,
-    "defense_slots": 2,
+    "defense_slots": 3,
     "max_per_sector": 2,
     "max_single_weight": 0.35,
     "incumbent_buffer_pts": 5.0,
     "rebalance_cadence_days": 14,
+    "regime_ma200_band": 0.015,
     "regimes": {
       "BULL_OFFENSE":    {"label": "牛市进攻", "offense_budget": 0.80, "defense_budget": 0.20, "cash_floor": 0.00},
       "NEUTRAL_BALANCE": {"label": "震荡平衡", "offense_budget": 0.45, "defense_budget": 0.45, "cash_floor": 0.10},

@@ -316,11 +316,12 @@ def apply_execution_risk_guard(
     dd_start: float = 0.15,
     dd_full: float = 0.25,
     dd_min_scale: float = 0.40,
-    fallback_stop_pct: float = 0.08,
+    catastrophic_stop_pct: float = 0.18,
 ) -> tuple[dict[str, float], dict[str, Any], dict[str, Any]]:
     """Execution-layer risk protection (independent of Screener brain):
     1. Account-level smooth linear drawdown brake (-15% start -> -25% full 0.40x scale, auto-unlocks on recovery).
-    2. Position-level ratchet-up Trailing ATR Stop (stop only moves UP as price makes new highs; instant exit on breach).
+    2. Position-level catastrophic ratchet-up trailing stop (-18% from post-entry high; avoids noisy 2.5x ATR whipsaw
+       while still protecting against single-stock black-swan crashes).
     """
     state = dict(risk_state) if risk_state is not None else _load_risk_state()
     peak_eq = max(float(state.get("peak_equity") or INITIAL_PAPER_EQUITY), float(equity), INITIAL_PAPER_EQUITY)
@@ -359,15 +360,8 @@ def apply_execution_risk_guard(
         high_px = max(float(rec.get("high_price") or entry_px), entry_px, cur_px)
         prev_stop = float(rec.get("stop_price") or 0.0)
 
-        # Estimate stop distance: prefer screener's 2.5x ATR distance, fallback to 8%
-        ref_stop = alloc_stop_map.get(sym)
-        if ref_stop and cur_px > ref_stop:
-            atr_dist = min(cur_px * 0.18, max(cur_px * 0.03, cur_px - ref_stop))
-        else:
-            atr_dist = high_px * fallback_stop_pct
-
-        # Ratchet UP only — never lower a trailing stop
-        cand_stop = max(prev_stop, high_px - atr_dist)
+        # Catastrophic -18% trailing stop from post-entry high (avoids tight 2.5x ATR whipsaw confirmed by backtest)
+        cand_stop = max(prev_stop, high_px * (1.0 - catastrophic_stop_pct))
 
         if cur_px < cand_stop:
             stopped_symbols.append({
@@ -524,12 +518,14 @@ def sync_screener_alpaca_paper(
                 if is_full_exit:
                     code, resp = _alpaca_request("DELETE", f"/v2/positions/{sym}")
                 else:
+                    client_oid = f"scr-{alloc.get('signal_date','na')}-{sym}-S-{int(round(tw*10000))}"
                     code, resp = _alpaca_request("POST", "/v2/orders", {
                         "symbol": sym,
                         "notional": f"{sell_usd:.2f}",
                         "side": "sell",
                         "type": "market",
                         "time_in_force": "day",
+                        "client_order_id": client_oid[:48],
                     })
                 ok = code in (200, 201)
                 ord_id = str(resp.get("id", "")) if isinstance(resp, dict) else ""
@@ -568,12 +564,14 @@ def sync_screener_alpaca_paper(
                     "full_exit": False,
                 })
                 if not dry_run:
+                    client_oid = f"scr-{alloc.get('signal_date','na')}-{sym}-B-{int(round(tw*10000))}"
                     code, resp = _alpaca_request("POST", "/v2/orders", {
                         "symbol": sym,
                         "notional": f"{spend_usd:.2f}",
                         "side": "buy",
                         "type": "market",
                         "time_in_force": "day",
+                        "client_order_id": client_oid[:48],
                     })
                     ok = code in (200, 201)
                     ord_id = str(resp.get("id", "")) if isinstance(resp, dict) else ""

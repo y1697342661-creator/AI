@@ -72,7 +72,7 @@ class TestScreenerAlpacaExecutor(unittest.TestCase):
         self.assertEqual(g1["brake_status"], "NORMAL")
         self.assertEqual(g1["brake_scale"], 1.0)
         self.assertEqual(tw1, tw)
-        self.assertGreater(st1["trailing_stops"]["COST"]["stop_price"], 900.0)
+        self.assertAlmostEqual(st1["trailing_stops"]["COST"]["stop_price"], 820.0, places=1)
 
         # 2) Account DD = -20% (halfway between -15% and -25%) -> smooth 0.70x scale
         tw2, g2, _ = apply_execution_risk_guard(tw, pos_map, 80_000.0, alloc, st1)
@@ -80,12 +80,14 @@ class TestScreenerAlpacaExecutor(unittest.TestCase):
         self.assertAlmostEqual(g2["brake_scale"], 0.70, places=2)
         self.assertAlmostEqual(tw2["COST"], 0.35 * 0.70, places=3)
 
-        # 3) AAPL drops below its ratcheted trailing stop -> instant full exit of AAPL!
-        pos_drop = {
-            "COST": {"current_price": 1000.0, "avg_entry_price": 980.0},
-            "AAPL": {"current_price": 310.0, "avg_entry_price": 340.0},
-        }
-        tw3, g3, _ = apply_execution_risk_guard(tw, pos_drop, 95_000.0, alloc, st1)
+        # 3) Normal -10% pullback (350 -> 315) does NOT whipsaw; -20% crash (350 -> 280) triggers catastrophic stop!
+        pos_pullback = {"COST": {"current_price": 1000.0, "avg_entry_price": 980.0}, "AAPL": {"current_price": 315.0, "avg_entry_price": 340.0}}
+        tw_pb, g_pb, _ = apply_execution_risk_guard(tw, pos_pullback, 95_000.0, alloc, st1)
+        self.assertIn("AAPL", tw_pb)
+        self.assertEqual(g_pb["stopped_symbols"], [])
+
+        pos_crash = {"COST": {"current_price": 1000.0, "avg_entry_price": 980.0}, "AAPL": {"current_price": 280.0, "avg_entry_price": 340.0}}
+        tw3, g3, _ = apply_execution_risk_guard(tw, pos_crash, 95_000.0, alloc, st1)
         self.assertNotIn("AAPL", tw3)
         self.assertIn("COST", tw3)
         self.assertEqual([x["symbol"] for x in g3["stopped_symbols"]], ["AAPL"])

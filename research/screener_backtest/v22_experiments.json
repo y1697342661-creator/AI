@@ -1,0 +1,163 @@
+{
+  "Baseline_v2.1 (15bp)": {
+    "start": "2021-01-04",
+    "end": "2026-11-27",
+    "total_ret_pct": 1137.0,
+    "cagr_pct": 53.2,
+    "max_dd_pct": -29.6,
+    "sharpe": 1.55,
+    "calmar": 1.8,
+    "ann_vol_pct": 30.5,
+    "trades": 944,
+    "ann_turnover": 14.6,
+    "yearly_pct": {
+      "2021": 56.7,
+      "2022": -22.3,
+      "2023": 63.3,
+      "2024": 352.9,
+      "2025": -11.5,
+      "2026": 55.2
+    },
+    "regime_days": {},
+    "regime_switches": 17,
+    "stop_hits": 0
+  },
+  "E6_Stress_30bp (2x成本)": {
+    "start": "2021-01-04",
+    "end": "2026-11-27",
+    "total_ret_pct": 951.6,
+    "cagr_pct": 49.1,
+    "max_dd_pct": -29.7,
+    "sharpe": 1.47,
+    "calmar": 1.65,
+    "ann_vol_pct": 30.3,
+    "trades": 942,
+    "ann_turnover": 14.3,
+    "yearly_pct": {
+      "2021": 51.8,
+      "2022": -22.8,
+      "2023": 58.1,
+      "2024": 342.9,
+      "2025": -12.7,
+      "2026": 46.8
+    },
+    "regime_days": {},
+    "regime_switches": 17,
+    "stop_hits": 0
+  },
+  "E6_Stress_50bp (3.3x)": {
+    "start": "2021-01-04",
+    "end": "2026-11-27",
+    "total_ret_pct": 724.3,
+    "cagr_pct": 43.0,
+    "max_dd_pct": -29.9,
+    "sharpe": 1.35,
+    "calmar": 1.44,
+    "ann_vol_pct": 29.9,
+    "trades": 944,
+    "ann_turnover": 13.8,
+    "yearly_pct": {
+      "2021": 44.5,
+      "2022": -23.2,
+      "2023": 45.4,
+      "2024": 329.9,
+      "2025": -14.1,
+      "2026": 38.5
+    },
+    "regime_days": {},
+    "regime_switches": 17,
+    "stop_hits": 0
+  },
+  "ExpA_RegimeBand_1.5%": {
+    "start": "2021-01-04",
+    "end": "2026-11-27",
+    "total_ret_pct": 1325.7,
+    "cagr_pct": 57.0,
+    "max_dd_pct": -27.9,
+    "sharpe": 1.59,
+    "calmar": 2.04,
+    "ann_vol_pct": 31.5,
+    "trades": 947,
+    "ann_turnover": 15.1,
+    "yearly_pct": {
+      "2021": 56.7,
+      "2022": -22.2,
+      "2023": 63.4,
+      "2024": 352.9,
+      "2025": -6.6,
+      "2026": 69.2
+    },
+    "regime_days": {},
+    "regime_switches": 15,
+    "stop_hits": 0
+  },
+  "ExpB_Defense_3Slots": {
+    "start": "2021-01-04",
+    "end": "2026-11-27",
+    "total_ret_pct": 1260.2,
+    "cagr_pct": 55.7,
+    "max_dd_pct": -29.4,
+    "sharpe": 1.61,
+    "calmar": 1.89,
+    "ann_vol_pct": 30.5,
+    "trades": 1094,
+    "ann_turnover": 14.3,
+    "yearly_pct": {
+      "2021": 57.3,
+      "2022": -20.6,
+      "2023": 70.6,
+      "2024": 355.8,
+      "2025": -12.1,
+      "2026": 59.3
+    },
+    "regime_days": {},
+    "regime_switches": 17,
+    "stop_hits": 0
+  },
+  "ExpC_TrailStop_2.5ATR": {
+    "start": "2021-01-04",
+    "end": "2026-11-27",
+    "total_ret_pct": 566.4,
+    "cagr_pct": 38.0,
+    "max_dd_pct": -28.0,
+    "sharpe": 1.32,
+    "calmar": 1.36,
+    "ann_vol_pct": 27.3,
+    "trades": 1541,
+    "ann_turnover": 18.3,
+    "yearly_pct": {
+      "2021": 58.6,
+      "2022": -19.8,
+      "2023": 53.7,
+      "2024": 299.8,
+      "2025": -16.4,
+      "2026": 2.0
+    },
+    "regime_days": {},
+    "regime_switches": 17,
+    "stop_hits": 213
+  },
+  "ExpC_TrailStop_3.0ATR": {
+    "start": "2021-01-04",
+    "end": "2026-11-27",
+    "total_ret_pct": 665.5,
+    "cagr_pct": 41.2,
+    "max_dd_pct": -29.4,
+    "sharpe": 1.38,
+    "calmar": 1.4,
+    "ann_vol_pct": 27.8,
+    "trades": 1433,
+    "ann_turnover": 16.5,
+    "yearly_pct": {
+      "2021": 65.0,
+      "2022": -20.3,
+      "2023": 58.8,
+      "2024": 323.6,
+      "2025": -16.5,
+      "2026": 3.7
+    },
+    "regime_days": {},
+    "regime_switches": 17,
+    "stop_hits": 166
+  }
+}
