@@ -241,6 +241,53 @@ def remove_custom_symbol(symbol: str) -> dict[str, Any]:
     return {"ok": True, "symbol": sym}
 
 
+def _fetch_yahoo_kline(symbol: str, range_str: str = "3y", timeout: int = 12) -> pd.DataFrame:
+    """Free secondary fallback kline fetcher via Yahoo Finance public chart API (zero API key)."""
+    sym = symbol.upper().strip().replace(".", "-")
+    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}?interval=1d&range={range_str}"
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+            "Accept": "application/json",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        payload = json.loads(resp.read().decode("utf-8", errors="replace"))
+    results = ((payload.get("chart") or {}).get("result")) or []
+    if not results:
+        return pd.DataFrame()
+    res = results[0]
+    timestamps = res.get("timestamp") or []
+    quotes = ((res.get("indicators") or {}).get("quote")) or [{}]
+    q = quotes[0] if quotes else {}
+    opens, highs, lows, closes, vols = (
+        q.get("open") or [],
+        q.get("high") or [],
+        q.get("low") or [],
+        q.get("close") or [],
+        q.get("volume") or [],
+    )
+    rows = []
+    for ts, o, h, l, c, v in zip(timestamps, opens, highs, lows, closes, vols):
+        if None in (o, h, l, c):
+            continue
+        dt_str = dt.datetime.fromtimestamp(int(ts), tz=dt.timezone.utc).strftime("%Y-%m-%d")
+        rows.append({
+            "Date": dt_str,
+            "Open": float(o),
+            "High": float(h),
+            "Low": float(l),
+            "Close": float(c),
+            "Volume": float(v or 0.0),
+        })
+    if not rows:
+        return pd.DataFrame()
+    df = pd.DataFrame(rows)
+    df["Date"] = pd.to_datetime(df["Date"])
+    return df.drop_duplicates(subset=["Date"], keep="last").set_index("Date").sort_index()
+
+
 def load_or_refresh_stock(item: dict[str, Any], refresh: bool = False) -> pd.DataFrame:
     sym = item["symbol"].upper()
     cache_path = SCREENER_RAW_DIR / f"{sym}.csv"
@@ -252,19 +299,30 @@ def load_or_refresh_stock(item: dict[str, Any], refresh: bool = False) -> pd.Dat
     )
 
     if refresh or existing.empty:
+        fresh = pd.DataFrame()
         try:
             fresh = _fetch_eastmoney_kline(item["eastmoney_secid"], beg="20230101")
-            if not fresh.empty and len(fresh) >= 30:
-                if existing.empty or len(fresh) >= len(existing) * 0.8:
-                    fresh.to_csv(cache_path)
-                    existing = fresh
-                else:
-                    combined = pd.concat([existing, fresh])
-                    combined = combined[~combined.index.duplicated(keep="last")].sort_index()
-                    combined.to_csv(cache_path)
-                    existing = combined
         except Exception as e:
-            log.warning("Screener refresh failed for %s (%s); using cache (%d rows)", sym, e, len(existing))
+            log.warning("EastMoney refresh failed for %s (%s); trying Yahoo fallback.", sym, e)
+
+        if fresh.empty or len(fresh) < 30:
+            try:
+                yf_df = _fetch_yahoo_kline(sym)
+                if not yf_df.empty and len(yf_df) >= 30:
+                    fresh = yf_df
+                    log.info("Yahoo fallback succeeded for %s (%d rows).", sym, len(fresh))
+            except Exception as e2:
+                log.warning("Yahoo fallback also failed for %s (%s); using cache (%d rows).", sym, e2, len(existing))
+
+        if not fresh.empty and len(fresh) >= 30:
+            if existing.empty or len(fresh) >= len(existing) * 0.8:
+                fresh.to_csv(cache_path)
+                existing = fresh
+            else:
+                combined = pd.concat([existing, fresh])
+                combined = combined[~combined.index.duplicated(keep="last")].sort_index()
+                combined.to_csv(cache_path)
+                existing = combined
 
     if existing.empty:
         raise RuntimeError(f"无法获取 {sym} 历史行情")
@@ -952,6 +1010,29 @@ def run_screener(
     prev_alloc = _load_previous_allocation()
     regime = evaluate_market_regime(scored, cfg["allocation"], prev_allocation=prev_alloc)
     signal_date = max((r["date"] for r in scored), default="")
+
+    # Data completeness & freshness audit across the curated core pool + macro benchmarks
+    core_rows = [r for r in scored if not r.get("discovered", False)]
+    stale_syms = [r["symbol"] for r in core_rows if r.get("date") != signal_date]
+    core_total = len(core_rows)
+    core_fresh = core_total - len(stale_syms)
+    fresh_ratio = round(core_fresh / max(1, core_total), 4)
+    bench_dates = {r["symbol"]: r.get("date") for r in core_rows if r["symbol"] in ("SPY", "QQQ")}
+    benchmarks_fresh = bool(
+        signal_date
+        and bench_dates.get("SPY") == signal_date
+        and bench_dates.get("QQQ") == signal_date
+    )
+    data_health = {
+        "signal_date": signal_date,
+        "core_total": core_total,
+        "core_fresh": core_fresh,
+        "fresh_ratio": fresh_ratio,
+        "benchmarks_fresh": benchmarks_fresh,
+        "stale_symbols": stale_syms[:15],
+        "healthy": bool(fresh_ratio >= 0.85 and benchmarks_fresh),
+    }
+
     portfolio_plan = build_offense_defense_allocation(
         scored,
         regime,
@@ -960,6 +1041,7 @@ def run_screener(
         version=cfg["version"],
         prev_allocation=prev_alloc,
     )
+    portfolio_plan["data_health"] = data_health
 
     # Always persist latest rotation-compatible allocation snapshot
     try:

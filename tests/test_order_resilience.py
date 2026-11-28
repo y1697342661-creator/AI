@@ -256,6 +256,60 @@ class TestOrderResilienceClosure(unittest.TestCase):
             # Total distinct broker orders created: exactly 1 sell + 2 buys = 3
             self.assertEqual(len(broker.orders_by_id), 3)
 
+    def test_06_drawdown_30pct_halts_new_buys_until_manual_reset(self) -> None:
+        # Equity dropped to $69,000 (-31% from $100,000 peak) -> allows risk-off sell, hard-blocks new buys
+        broker = _MockAlpacaBroker(cash=19_000.0, positions={
+            "OLD": {
+                "symbol": "OLD", "qty": "500", "avg_entry_price": "100.0", "current_price": "100.0",
+                "cost_basis": "50000.0", "market_value": "50000.0", "unrealized_pl": "0.0",
+                "unrealized_plpc": "0.0", "change_today": "0.0",
+            }
+        }, sell_behavior="fill")
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            res = self._run_with_broker(broker, tmp)
+            self.assertFalse(res["ok"])
+            self.assertTrue(res["risk_guard"]["halted"])
+            self.assertEqual(res["risk_guard"]["brake_status"], "HALTED_30PCT")
+            self.assertTrue(res["buys_blocked"])
+            # Risk-off sell went through, zero buy orders placed
+            self.assertEqual(len([c for c in broker.post_order_calls if c["side"] == "sell"]), 1)
+            self.assertEqual(len([c for c in broker.post_order_calls if c["side"] == "buy"]), 0)
+
+            # Even if cash recovers to $80k (-20%), latch stays halted until manual reset
+            broker.cash = 80_000.0
+            res2 = self._run_with_broker(broker, tmp)
+            self.assertTrue(res2["risk_guard"]["halted"])
+            self.assertTrue(res2["buys_blocked"])
+            self.assertEqual(len([c for c in broker.post_order_calls if c["side"] == "buy"]), 0)
+
+    def test_07_stale_or_incomplete_allocation_blocks_execution(self) -> None:
+        broker = _MockAlpacaBroker(cash=100_000.0, positions={}, sell_behavior="fill")
+        stale_alloc = _base_alloc()
+        stale_alloc["signal_date"] = "2020-01-01"
+
+        incomplete_alloc = _base_alloc()
+        incomplete_alloc["data_health"] = {
+            "core_total": 44, "core_fresh": 30, "fresh_ratio": 0.68,
+            "benchmarks_fresh": False, "healthy": False,
+        }
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            for bad_alloc in (stale_alloc, incomplete_alloc):
+                with (
+                    patch.object(ap, "_alpaca_request", side_effect=broker.handle),
+                    patch.object(ap, "ALPACA_ORDERS_LOG", tmp / "orders.csv"),
+                    patch.object(ap, "ALPACA_SNAPSHOT_FILE", tmp / "snap.json"),
+                    patch.object(ap, "ALPACA_EQUITY_CURVE_FILE", tmp / "eq.csv"),
+                    patch.object(ap, "ALPACA_RISK_STATE_FILE", tmp / "risk.json"),
+                ):
+                    res = ap.sync_screener_alpaca_paper(alloc=bad_alloc, dry_run=False)
+                self.assertFalse(res["ok"])
+                self.assertTrue(res["skipped"])
+                self.assertIn("Data freshness guard", res["reason"])
+            self.assertEqual(len(broker.post_order_calls), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

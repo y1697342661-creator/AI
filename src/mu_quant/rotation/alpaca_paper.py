@@ -318,12 +318,15 @@ def apply_execution_risk_guard(
     *,
     dd_start: float = 0.15,
     dd_full: float = 0.25,
+    dd_halt: float = 0.30,
     dd_min_scale: float = 0.40,
     catastrophic_stop_pct: float = 0.18,
 ) -> tuple[dict[str, float], dict[str, Any], dict[str, Any]]:
     """Execution-layer risk protection (independent of Screener brain):
-    1. Account-level smooth linear drawdown brake (-15% start -> -25% full 0.40x scale, auto-unlocks on recovery).
-    2. Position-level catastrophic ratchet-up trailing stop (-18% from post-entry high; avoids noisy 2.5x ATR whipsaw
+    1. Account-level smooth linear drawdown brake (-15% start -> -25% full 0.40x scale).
+    2. Hard review circuit breaker at -30% drawdown: latches `halted=True` in alpaca_risk_state.json,
+       blocking all new buy orders until manually reviewed and reset (`"halted": false`).
+    3. Position-level catastrophic ratchet-up trailing stop (-18% from post-entry high; avoids noisy 2.5x ATR whipsaw
        while still protecting against single-stock black-swan crashes).
     """
     state = dict(risk_state) if risk_state is not None else _load_risk_state()
@@ -331,8 +334,23 @@ def apply_execution_risk_guard(
     state["peak_equity"] = round(peak_eq, 2)
     cur_dd = max(0.0, 1.0 - (equity / peak_eq)) if peak_eq > 0 else 0.0
 
-    # 1) Smooth linear drawdown brake
-    if cur_dd <= dd_start:
+    # 1) Hard -30% circuit breaker (latched until manual reset) + smooth -15%/-25% drawdown brake
+    halted = bool(state.get("halted", False))
+    halt_reason = str(state.get("halt_reason") or "")
+    if cur_dd >= dd_halt and not halted:
+        halted = True
+        halt_reason = (
+            f"Account drawdown -{cur_dd*100:.2f}% reached/exceeded -{dd_halt*100:.1f}% risk boundary; "
+            "new buy orders halted pending manual review."
+        )
+        state["halted"] = True
+        state["halted_at"] = dt.datetime.now().isoformat(timespec="seconds")
+        state["halt_reason"] = halt_reason
+
+    if halted:
+        brake_scale = dd_min_scale
+        brake_status = "HALTED_30PCT"
+    elif cur_dd <= dd_start:
         brake_scale = 1.0
         brake_status = "NORMAL"
     else:
@@ -394,10 +412,45 @@ def apply_execution_risk_guard(
         "brake_scale": brake_scale,
         "dd_start_pct": round(dd_start * 100.0, 1),
         "dd_full_pct": round(dd_full * 100.0, 1),
+        "dd_halt_pct": round(dd_halt * 100.0, 1),
+        "halted": halted,
+        "halt_reason": halt_reason,
         "stopped_symbols": stopped_symbols,
         "active_trailing_stops": new_stops,
     }
     return adjusted_tw, guard_summary, state
+
+
+def check_allocation_freshness(
+    alloc: dict[str, Any],
+    *,
+    max_age_calendar_days: int = 5,
+    min_fresh_ratio: float = 0.85,
+    today: dt.date | None = None,
+) -> tuple[bool, str]:
+    """Validate that `latest_allocation.json` is neither stale nor missing core close bars."""
+    sig_str = str(alloc.get("signal_date") or "").strip()[:10]
+    if sig_str:
+        try:
+            sig_d = dt.date.fromisoformat(sig_str)
+            ref_d = today or dt.date.today()
+            age_days = (ref_d - sig_d).days
+            if age_days > max_age_calendar_days:
+                return False, f"stale_signal_date({sig_str}, age={age_days}d > {max_age_calendar_days}d)"
+        except ValueError:
+            return False, f"invalid_signal_date({sig_str})"
+
+    dh = alloc.get("data_health")
+    if isinstance(dh, dict):
+        if dh.get("benchmarks_fresh") is False:
+            return False, "benchmarks_not_fresh(SPY/QQQ lagging)"
+        fr = float(dh.get("fresh_ratio", 1.0))
+        if fr < min_fresh_ratio:
+            return False, f"incomplete_core_data(fresh_ratio={fr:.2%} < {min_fresh_ratio:.0%})"
+        if dh.get("healthy") is False:
+            return False, "data_health_flagged_unhealthy"
+
+    return True, "ok"
 
 
 def get_alpaca_clock() -> dict[str, Any]:
@@ -657,6 +710,18 @@ def sync_screener_alpaca_paper(
     target_weights: dict[str, float] = dict(alloc.get("target_weights") or {})
     ver = str(alloc.get("version") or "screener-v2.1.0")
 
+    # Block stale or incomplete market data before touching broker orders
+    if not dry_run:
+        fresh_ok, fresh_reason = check_allocation_freshness(alloc)
+        if not fresh_ok:
+            log.warning("Refusing rebalance due to stale/incomplete allocation data: %s", fresh_reason)
+            return {
+                "ok": False,
+                "paper_only": True,
+                "skipped": True,
+                "reason": f"Data freshness guard blocked execution: {fresh_reason}",
+            }
+
     # Block weekend / after-hours order stacking unless explicitly overridden
     if not dry_run and not allow_when_closed:
         clk = get_alpaca_clock()
@@ -769,6 +834,9 @@ def sync_screener_alpaca_paper(
     sells_verified = True
     buys_blocked = False
     buys_blocked_reason = ""
+    if risk_guard.get("halted"):
+        buys_blocked = True
+        buys_blocked_reason = risk_guard.get("halt_reason") or "account_drawdown_halt_30pct_manual_review_required"
     if not dry_run and (sell_order_ids or sell_submit_failed):
         if sell_submit_failed:
             sells_verified = False
