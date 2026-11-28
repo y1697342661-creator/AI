@@ -92,6 +92,43 @@ class TestScreenerAlpacaExecutor(unittest.TestCase):
         self.assertIn("COST", tw3)
         self.assertEqual([x["symbol"] for x in g3["stopped_symbols"]], ["AAPL"])
 
+    def test_06_non_fractionable_whole_share_fallback(self) -> None:
+        from unittest.mock import patch
+        from mu_quant.rotation import alpaca_paper as ap
+
+        calls: list[tuple[str, str, dict | None]] = []
+
+        def fake_req(method: str, path: str, payload: dict | None = None):
+            calls.append((method, path, payload))
+            if path == "/v2/assets/RARE":
+                return 200, {"tradable": True, "fractionable": False}
+            if path == "/v2/assets/FALL":
+                return 200, {"tradable": True, "fractionable": True}
+            if path == "/v2/orders" and payload and "notional" in payload:
+                return 422, {"message": "asset FALL is not fractionable"}
+            if path == "/v2/orders" and payload and "qty" in payload:
+                return 200, {"id": "ord-whole-1", "status": "accepted", "qty": payload["qty"]}
+            return 500, {"message": "unexpected"}
+
+        with patch.object(ap, "_alpaca_request", side_effect=fake_req), patch.object(ap, "_estimate_ref_price", return_value=200.0):
+            # 1) Asset explicitly marked non-fractionable -> directly buys whole shares with 1% buffer: floor(1000 / 202) = 4
+            ok1, _, resp1, eff1, mode1 = ap.submit_market_order_safe(
+                symbol="RARE", side="buy", notional_usd=1000.0, client_order_id="cid-rare"
+            )
+            self.assertTrue(ok1)
+            self.assertEqual(mode1, "whole_qty")
+            self.assertEqual(resp1["qty"], "4")
+            self.assertAlmostEqual(eff1, 800.0, places=2)
+
+            # 2) Notional order rejected with "not fractionable" -> auto-fallback to whole shares
+            ok2, _, resp2, eff2, mode2 = ap.submit_market_order_safe(
+                symbol="FALL", side="buy", notional_usd=1000.0, client_order_id="cid-fall"
+            )
+            self.assertTrue(ok2)
+            self.assertEqual(mode2, "whole_qty_fallback")
+            self.assertEqual(resp2["qty"], "4")
+            self.assertAlmostEqual(eff2, 800.0, places=2)
+
 
 if __name__ == "__main__":
     unittest.main()

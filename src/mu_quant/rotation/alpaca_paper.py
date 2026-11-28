@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import math
 import os
 import re
 import sys
@@ -409,6 +410,106 @@ def get_alpaca_clock() -> dict[str, Any]:
     }
 
 
+def get_alpaca_asset_info(symbol: str) -> dict[str, Any]:
+    """Fetch Alpaca asset metadata (including `tradable` and `fractionable`)."""
+    code, data = _alpaca_request("GET", f"/v2/assets/{symbol.upper()}")
+    if code == 200 and isinstance(data, dict):
+        return {
+            "ok": True,
+            "tradable": bool(data.get("tradable", True)),
+            "fractionable": bool(data.get("fractionable", True)),
+        }
+    return {"ok": False, "tradable": True, "fractionable": True}
+
+
+def _estimate_ref_price(symbol: str, pos_map: dict[str, dict[str, Any]] | None = None) -> float | None:
+    """Get a reliable latest reference price for whole-share fallback sizing."""
+    sym = symbol.upper()
+    if pos_map and sym in pos_map:
+        px = float(pos_map[sym].get("current_price") or 0.0)
+        if px > 0:
+            return px
+    # Fallback to local screener raw CSV last Close (zero extra broker dependency)
+    csv_path = ROOT / "data" / "screener" / "raw" / f"{sym}.csv"
+    if csv_path.exists():
+        try:
+            df = pd.read_csv(csv_path)
+            if not df.empty and "Close" in df.columns:
+                px = float(df["Close"].iloc[-1])
+                if px > 0:
+                    return px
+        except Exception:
+            pass
+    return None
+
+
+def submit_market_order_safe(
+    *,
+    symbol: str,
+    side: str,
+    notional_usd: float,
+    client_order_id: str,
+    pos_map: dict[str, dict[str, Any]] | None = None,
+) -> tuple[bool, int, Any, float, str]:
+    """Submit a market order with automatic whole-share fallback for non-fractionable stocks.
+
+    Returns: (ok, http_code, resp, effective_usd, order_mode)
+      order_mode in {"notional", "whole_qty", "whole_qty_fallback", "skipped_untradable", "skipped_below_1_share"}
+    """
+    sym = symbol.upper()
+    side_l = side.lower()
+    asset = get_alpaca_asset_info(sym)
+    if asset["ok"] and not asset["tradable"]:
+        return False, 422, {"message": f"{sym} is not tradable on Alpaca"}, 0.0, "skipped_untradable"
+
+    def _place_whole_qty(mode_label: str) -> tuple[bool, int, Any, float, str]:
+        ref_px = _estimate_ref_price(sym, pos_map)
+        if not ref_px or ref_px <= 0:
+            return False, 422, {"message": f"{sym} non-fractionable and no reference price available"}, 0.0, "skipped_below_1_share"
+        if side_l == "buy":
+            # 1% price buffer ensures whole-share market buy never exceeds available cash / zero leverage
+            qty = int(math.floor(notional_usd / (ref_px * 1.01)))
+        else:
+            avail_qty = float((pos_map or {}).get(sym, {}).get("qty") or 0.0)
+            qty = min(int(math.floor(notional_usd / ref_px)), int(math.floor(avail_qty)))
+        if qty < 1:
+            return True, 200, {"status": f"skipped_below_1_share (need ~${ref_px:.2f})"}, 0.0, "skipped_below_1_share"
+        w_cid = f"{client_order_id[:46]}-W"
+        code, resp = _alpaca_request("POST", "/v2/orders", {
+            "symbol": sym,
+            "qty": str(qty),
+            "side": side_l,
+            "type": "market",
+            "time_in_force": "day",
+            "client_order_id": w_cid,
+        })
+        return code in (200, 201), code, resp, round(qty * ref_px, 2), mode_label
+
+    # 1) If Alpaca explicitly reports non-fractionable, go straight to whole shares
+    if asset["ok"] and not asset["fractionable"]:
+        return _place_whole_qty("whole_qty")
+
+    # 2) Otherwise submit notional fractional order first
+    code, resp = _alpaca_request("POST", "/v2/orders", {
+        "symbol": sym,
+        "notional": f"{notional_usd:.2f}",
+        "side": side_l,
+        "type": "market",
+        "time_in_force": "day",
+        "client_order_id": client_order_id[:48],
+    })
+    if code in (200, 201):
+        return True, code, resp, round(notional_usd, 2), "notional"
+
+    # 3) If broker rejects due to fractional/notional restriction, auto-fallback to whole shares
+    msg = str(resp.get("message", resp) if isinstance(resp, dict) else resp).lower()
+    if "fraction" in msg or "notional" in msg:
+        log.warning("Notional order rejected for %s (%s); falling back to whole shares.", sym, msg)
+        return _place_whole_qty("whole_qty_fallback")
+
+    return False, code, resp, round(notional_usd, 2), "notional"
+
+
 def cancel_all_open_orders_and_wait(timeout_sec: float = 10.0) -> list[dict[str, Any]]:
     """Cancel all open Alpaca Paper orders and wait until no active open orders remain."""
     _alpaca_request("DELETE", "/v2/orders")
@@ -517,21 +618,21 @@ def sync_screener_alpaca_paper(
             if not dry_run:
                 if is_full_exit:
                     code, resp = _alpaca_request("DELETE", f"/v2/positions/{sym}")
+                    ok = code in (200, 201)
+                    eff_usd = sell_usd
                 else:
                     client_oid = f"scr-{alloc.get('signal_date','na')}-{sym}-S-{int(round(tw*10000))}"
-                    code, resp = _alpaca_request("POST", "/v2/orders", {
-                        "symbol": sym,
-                        "notional": f"{sell_usd:.2f}",
-                        "side": "sell",
-                        "type": "market",
-                        "time_in_force": "day",
-                        "client_order_id": client_oid[:48],
-                    })
-                ok = code in (200, 201)
+                    ok, code, resp, eff_usd, _mode = submit_market_order_safe(
+                        symbol=sym,
+                        side="sell",
+                        notional_usd=sell_usd,
+                        client_order_id=client_oid,
+                        pos_map=pos_map,
+                    )
                 ord_id = str(resp.get("id", "")) if isinstance(resp, dict) else ""
                 status_txt = str(resp.get("status", resp.get("message", ""))) if isinstance(resp, dict) else str(resp)
-                if ok:
-                    cash += sell_usd * 0.998
+                if ok and eff_usd > 0:
+                    cash += eff_usd * 0.998
                 orders_executed.append({
                     "recorded_at": dt.datetime.now().isoformat(timespec="seconds"),
                     "paper_only": True,
@@ -540,7 +641,7 @@ def sync_screener_alpaca_paper(
                     "side": "SELL",
                     "prev_weight": round(cw, 4),
                     "target_weight": round(tw, 4),
-                    "notional_usd": round(sell_usd, 2),
+                    "notional_usd": round(eff_usd, 2),
                     "ok": ok,
                     "ord_id": ord_id,
                     "status": status_txt,
@@ -565,19 +666,17 @@ def sync_screener_alpaca_paper(
                 })
                 if not dry_run:
                     client_oid = f"scr-{alloc.get('signal_date','na')}-{sym}-B-{int(round(tw*10000))}"
-                    code, resp = _alpaca_request("POST", "/v2/orders", {
-                        "symbol": sym,
-                        "notional": f"{spend_usd:.2f}",
-                        "side": "buy",
-                        "type": "market",
-                        "time_in_force": "day",
-                        "client_order_id": client_oid[:48],
-                    })
-                    ok = code in (200, 201)
+                    ok, code, resp, eff_usd, _mode = submit_market_order_safe(
+                        symbol=sym,
+                        side="buy",
+                        notional_usd=spend_usd,
+                        client_order_id=client_oid,
+                        pos_map=pos_map,
+                    )
                     ord_id = str(resp.get("id", "")) if isinstance(resp, dict) else ""
                     status_txt = str(resp.get("status", resp.get("message", ""))) if isinstance(resp, dict) else str(resp)
-                    if ok:
-                        cash = max(0.0, cash - spend_usd)
+                    if ok and eff_usd > 0:
+                        cash = max(0.0, cash - eff_usd)
                     orders_executed.append({
                         "recorded_at": dt.datetime.now().isoformat(timespec="seconds"),
                         "paper_only": True,
@@ -586,7 +685,7 @@ def sync_screener_alpaca_paper(
                         "side": "BUY",
                         "prev_weight": round(cw, 4),
                         "target_weight": round(tw, 4),
-                        "notional_usd": round(spend_usd, 2),
+                        "notional_usd": round(eff_usd, 2),
                         "ok": ok,
                         "ord_id": ord_id,
                         "status": status_txt,
