@@ -1,9 +1,9 @@
 {
   "ok": true,
-  "version": "screener-v2.1.0",
+  "version": "screener-v2.2.0",
   "name": "美股攻守兼备·全市场漏斗选股与动态配置系统 (零杠杆 · MA200 · DVol风控)",
   "signal_date": "2026-11-27",
-  "computed_at": "2026-11-28T12:13:43",
+  "computed_at": "2026-11-28T12:56:47",
   "scan_mode": "full_market",
   "funnel": {
     "us_market_total": 13887,
@@ -64,15 +64,17 @@
     "cash_floor": 0.2
   },
   "portfolio_plan": {
-    "version": "screener-v2.1.0",
+    "version": "screener-v2.2.0",
     "signal_date": "2026-11-27",
-    "computed_at": "2026-11-28T12:13:43",
+    "computed_at": "2026-11-28T12:56:47",
     "last_rebalance_date": "2026-11-27",
     "rebalance_action": "HOLD",
     "rebalance_reason": "HOLD_BIWEEKLY_WINDOW (持仓均健康，距下次常规换股 14 天)",
     "next_rebalance_in_days": 14,
     "regime": "BEAR_DEFENSE",
     "regime_label": "熊市防守",
+    "spy_above_ma200": false,
+    "qqq_above_ma200": false,
     "selected_symbols": [
       "AAPL",
       "ISRG",
