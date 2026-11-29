@@ -168,15 +168,16 @@
   <!-- Full Historical Order Ledger -->
   <div class="card">
     <h3>
-      <span>🧾 历史自动买卖账本（Alpaca Paper Trading 真实回报）</span>
-      <div class="pill-group" id="ledgerFilters">
+      <span>🧾 历史自动买卖账本 <span class="sub" id="ledgerStats">（Alpaca Paper Trading 真实回报）</span></span>
+      <div class="pill-group" id="ledgerFilters" style="align-items:center;">
+        <input id="ledgerSearch" type="text" placeholder="搜索代码/版本 (如 NVDA)" oninput="LEDGER_PAGE=1; renderLedger()" style="background:#0f172a; border:1px solid var(--border); color:var(--text); border-radius:999px; padding:4px 11px; font-size:12px; width:165px; outline:none;" />
         <button class="pill active" data-filter="all" onclick="setFilter('all')">全部记录</button>
-        <button class="pill" data-filter="screener" onclick="setFilter('screener')">仅现役选股策略</button>
+        <button class="pill" data-filter="v22" onclick="setFilter('v22')">仅现役 v2.2</button>
         <button class="pill" data-filter="BUY" onclick="setFilter('BUY')">仅买入 BUY</button>
         <button class="pill" data-filter="SELL" onclick="setFilter('SELL')">仅卖出 SELL</button>
       </div>
     </h3>
-    <div style="overflow-x:auto; max-height:360px; overflow-y:auto;">
+    <div style="overflow-x:auto;">
       <table>
         <thead>
           <tr>
@@ -195,12 +196,21 @@
         </tbody>
       </table>
     </div>
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-top:10px; flex-wrap:wrap; gap:8px;">
+      <span class="sub" id="ledgerPageInfo">第 1 / 1 页</span>
+      <div style="display:flex; gap:6px;">
+        <button class="secondary" id="prevPageBtn" onclick="changeLedgerPage(-1)" style="padding:4px 10px; font-size:12px;">← 上一页</button>
+        <button class="secondary" id="nextPageBtn" onclick="changeLedgerPage(1)" style="padding:4px 10px; font-size:12px;">下一页 →</button>
+      </div>
+    </div>
   </div>
 </main>
 
 <script>
 let DATA = null;
 let LEDGER_FILTER = 'all';
+let LEDGER_PAGE = 1;
+const LEDGER_PAGE_SIZE = 15;
 
 function fmtUsd(v, signed = false) {
   if (v === null || v === undefined || Number.isNaN(Number(v))) return '-';
@@ -250,9 +260,15 @@ async function loadPortfolio(tryLive = false) {
 
 function setFilter(f) {
   LEDGER_FILTER = f;
+  LEDGER_PAGE = 1;
   document.querySelectorAll('#ledgerFilters .pill').forEach(el => {
     el.classList.toggle('active', el.dataset.filter === f);
   });
+  renderLedger();
+}
+
+function changeLedgerPage(delta) {
+  LEDGER_PAGE = Math.max(1, LEDGER_PAGE + delta);
   renderLedger();
 }
 
@@ -389,14 +405,35 @@ function renderHoldings(posList, openOrders, twMap, equity) {
 
 function renderLedger() {
   const allOrders = DATA?.orders || [];
+  const q = (document.getElementById('ledgerSearch')?.value || '').trim().toLowerCase();
   const filtered = allOrders.filter(o => {
-    if (LEDGER_FILTER === 'screener') return String(o.version || '').startsWith('screener');
-    if (LEDGER_FILTER === 'BUY') return o.side === 'BUY';
-    if (LEDGER_FILTER === 'SELL') return o.side === 'SELL';
+    if (LEDGER_FILTER === 'v22' && !String(o.version || '').startsWith('screener-v2.2')) return false;
+    if (LEDGER_FILTER === 'BUY' && o.side !== 'BUY') return false;
+    if (LEDGER_FILTER === 'SELL' && o.side !== 'SELL') return false;
+    if (q) {
+      const hay = `${o.symbol || ''} ${o.version || ''} ${o.status || ''} ${o.recorded_at || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
     return true;
   });
-  document.getElementById('ordersBody').innerHTML = filtered.length
-    ? filtered.map(o => `
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / LEDGER_PAGE_SIZE));
+  if (LEDGER_PAGE > totalPages) LEDGER_PAGE = totalPages;
+  const start = (LEDGER_PAGE - 1) * LEDGER_PAGE_SIZE;
+  const pageRows = filtered.slice(start, start + LEDGER_PAGE_SIZE);
+
+  const totalStored = DATA?.orders_total ?? allOrders.length;
+  const statsEl = document.getElementById('ledgerStats');
+  if (statsEl) statsEl.textContent = `（共 ${totalStored} 笔记录 · 满 2,000 笔自动按年归档）`;
+  const pageInfo = document.getElementById('ledgerPageInfo');
+  if (pageInfo) pageInfo.textContent = `第 ${LEDGER_PAGE} / ${totalPages} 页 · 当前筛选 ${filtered.length} 笔（每页 ${LEDGER_PAGE_SIZE} 笔）`;
+  const prevBtn = document.getElementById('prevPageBtn');
+  const nextBtn = document.getElementById('nextPageBtn');
+  if (prevBtn) prevBtn.disabled = LEDGER_PAGE <= 1;
+  if (nextBtn) nextBtn.disabled = LEDGER_PAGE >= totalPages;
+
+  document.getElementById('ordersBody').innerHTML = pageRows.length
+    ? pageRows.map(o => `
         <tr class="clickable" onclick="goScreener('${o.symbol}')">
           <td class="sub">${String(o.recorded_at || '').replace('T', ' ')}</td>
           <td><span class="tag">${o.version || '-'}</span></td>
@@ -407,7 +444,7 @@ function renderLedger() {
           <td class="${o.ok ? 'pos' : 'neg'}">${o.status}</td>
           <td class="sub" style="font-family:monospace; font-size:11.5px;">${String(o.ord_id || '').slice(0, 12)}...</td>
         </tr>`).join('')
-    : '<tr><td colspan="8" class="sub">当前筛选条件下暂无订单记录</td></tr>';
+    : '<tr><td colspan="8" class="sub" style="text-align:center; padding:20px;">当前筛选条件下暂无订单记录</td></tr>';
 }
 
 function drawEquityCurve(curve, initEq) {

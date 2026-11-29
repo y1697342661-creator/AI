@@ -239,9 +239,12 @@ def load_alpaca_portfolio_view(try_live: bool = False) -> dict[str, Any]:
             equity_curve = []
 
     orders: list[dict[str, Any]] = []
+    orders_total = 0
     if ALPACA_ORDERS_LOG.exists():
         try:
-            orders = pd.read_csv(ALPACA_ORDERS_LOG, encoding="utf-8-sig").tail(60).iloc[::-1].to_dict(orient="records")
+            df_all_ord = pd.read_csv(ALPACA_ORDERS_LOG, encoding="utf-8-sig")
+            orders_total = int(len(df_all_ord))
+            orders = df_all_ord.tail(500).iloc[::-1].to_dict(orient="records")
         except Exception:
             orders = []
 
@@ -263,6 +266,7 @@ def load_alpaca_portfolio_view(try_live: bool = False) -> dict[str, Any]:
         "snapshot": snapshot,
         "equity_curve": equity_curve,
         "orders": orders,
+        "orders_total": orders_total,
         "latest_allocation": latest_alloc,
     }
 
@@ -919,9 +923,22 @@ def sync_screener_alpaca_paper(
 
     if orders_executed:
         df_ord = pd.read_csv(ALPACA_ORDERS_LOG, encoding="utf-8-sig") if ALPACA_ORDERS_LOG.exists() else pd.DataFrame()
-        pd.concat([df_ord, pd.DataFrame(orders_executed)], ignore_index=True).to_csv(
-            ALPACA_ORDERS_LOG, index=False, encoding="utf-8-sig"
-        )
+        df_combined = pd.concat([df_ord, pd.DataFrame(orders_executed)], ignore_index=True)
+        # Auto-archive older calendar years when active ledger exceeds 2,000 rows (keeps active CSV tiny & fast)
+        if len(df_combined) > 2000 and "recorded_at" in df_combined.columns:
+            cur_year = str(dt.date.today().year)
+            years = df_combined["recorded_at"].astype(str).str.slice(0, 4)
+            old_mask = years != cur_year
+            if old_mask.any():
+                arch_dir = ALPACA_DATA_DIR / "archive"
+                arch_dir.mkdir(parents=True, exist_ok=True)
+                for yr, grp in df_combined[old_mask].groupby(years[old_mask]):
+                    if len(str(yr)) == 4 and str(yr).isdigit():
+                        arch_file = arch_dir / f"alpaca_paper_orders_{yr}.csv"
+                        prev_arch = pd.read_csv(arch_file, encoding="utf-8-sig") if arch_file.exists() else pd.DataFrame()
+                        pd.concat([prev_arch, grp], ignore_index=True).to_csv(arch_file, index=False, encoding="utf-8-sig")
+                df_combined = df_combined[~old_mask].reset_index(drop=True)
+        df_combined.to_csv(ALPACA_ORDERS_LOG, index=False, encoding="utf-8-sig")
 
     # 3) Always refresh & persist latest account snapshot + equity curve for local dashboard
     try:
