@@ -109,7 +109,7 @@
       <svg id="equitySvg" viewBox="0 0 760 220" style="width:100%; height:220px; background:#0b1220; border-radius:8px; border:1px solid var(--border);"></svg>
       <div class="sub" style="margin-top:8px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">
         <span id="syncMeta">正在同步数据...</span>
-        <span>每日云端时间线：06:30 选股扫描 → 22:35 Alpaca 自动调仓（零杠杆）</span>
+        <span>每日云端时间线：06:30 选股扫描 → 冬令时 23:00 / 夏令时 22:00 自动调仓（零杠杆）</span>
       </div>
     </div>
 
@@ -218,6 +218,14 @@ function fmtNum(v, d = 2) {
   if (v === null || v === undefined || Number.isNaN(Number(v))) return '-';
   return Number(v).toFixed(d);
 }
+function fmtBeijingTime(isoStr, isCloudSnapshot = false) {
+  if (!isoStr) return '-';
+  const s = String(isoStr).trim();
+  const hasTz = /[zZ]|[+-]\d{2}:?\d{2}$/.test(s);
+  const d = new Date(hasTz ? s : (isCloudSnapshot ? s + 'Z' : s));
+  if (Number.isNaN(d.getTime())) return s;
+  return d.toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }).replace(/\//g, '-') + ' (北京时间)';
+}
 function goScreener(sym) {
   window.location.href = `/screener?symbol=${encodeURIComponent(sym)}`;
 }
@@ -262,7 +270,7 @@ function renderAll() {
     const dailyPct = hasPrev ? Number(snap.daily_plpc || 0) : 0;
     document.getElementById('acctBadge').textContent = `PAPER ONLY · ${snap.account_number || 'PA33PUKOC'}`;
     document.getElementById('syncMeta').textContent =
-      `${DATA.source === 'live_alpaca_paper' ? '🟢 实时直连 Alpaca' : '☁️ 云端最新快照'} · 更新于 ${snap.synced_at || '-'}`;
+      `${DATA.source === 'live_alpaca_paper' ? '🟢 实时直连 Alpaca' : '☁️ 云端最新快照'} · 更新于 ${fmtBeijingTime(snap.synced_at, DATA.source !== 'live_alpaca_paper')}`;
 
     document.getElementById('kpiEquity').textContent = fmtUsd(snap.equity);
     document.getElementById('kpiEquitySub').textContent = hasPrev

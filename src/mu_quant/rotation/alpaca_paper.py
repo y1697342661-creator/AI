@@ -143,7 +143,7 @@ def get_alpaca_paper_account() -> dict[str, Any]:
     return {
         "ok": True,
         "paper_only": True,
-        "synced_at": dt.datetime.now().isoformat(timespec="seconds"),
+        "synced_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
         "account_number": acc.get("account_number"),
         "status": acc.get("status"),
         "initial_equity": INITIAL_PAPER_EQUITY,
