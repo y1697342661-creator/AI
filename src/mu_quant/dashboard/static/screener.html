@@ -287,6 +287,13 @@ function setPreset(p) {
 
 function toggleSector(sec) {
   STATE.sector = (STATE.sector === sec) ? 'ALL' : sec;
+  // Auto-switch preset to 'all' when filtering by a specific sector so defense/weak sectors never look blank
+  if (STATE.sector !== 'ALL' && STATE.preset !== 'all') {
+    STATE.preset = 'all';
+    document.querySelectorAll('#presetPills .pill').forEach(el => {
+      el.classList.toggle('active', el.dataset.preset === 'all');
+    });
+  }
   loadScreener(false);
 }
 
@@ -408,6 +415,17 @@ function renderTable() {
 
   document.getElementById('tableCountHint').textContent =
     `显示 ${rows.length} 只 · 赛道筛选: ${STATE.sector === 'ALL' ? '全部' : STATE.sector}（点击表头排序）`;
+
+  if (rows.length === 0) {
+    document.getElementById('stockTbody').innerHTML = `
+      <tr>
+        <td colspan="12" style="text-align:center; padding:28px; color:var(--muted);">
+          当前筛选条件下暂无符合标的
+          <button class="secondary" style="margin-left:10px; padding:4px 10px; font-size:12px;" onclick="STATE.sector='ALL'; setPreset('all');">查看全部标的</button>
+        </td>
+      </tr>`;
+    return;
+  }
 
   document.getElementById('stockTbody').innerHTML = rows.map(r => {
     const gCls = r.grade.toLowerCase() + '-grade';
