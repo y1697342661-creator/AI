@@ -1,11 +1,11 @@
 {
   "version": "screener-v2.2.0",
-  "signal_date": "2026-11-27",
-  "computed_at": "2026-11-28T12:56:47",
+  "signal_date": "2026-11-30",
+  "computed_at": "2026-12-01T04:12:00",
   "last_rebalance_date": "2026-11-27",
   "rebalance_action": "HOLD",
-  "rebalance_reason": "HOLD_BIWEEKLY_WINDOW (持仓均健康，距下次常规换股 14 天)",
-  "next_rebalance_in_days": 14,
+  "rebalance_reason": "HOLD_BIWEEKLY_WINDOW (持仓均健康，距下次常规换股 11 天)",
+  "next_rebalance_in_days": 11,
   "regime": "BEAR_DEFENSE",
   "regime_label": "熊市防守",
   "spy_above_ma200": false,
@@ -35,9 +35,9 @@
       "sector": "云与超级平台",
       "theme": "端侧AI硬件与现金流基石",
       "weight": 0.05,
-      "score": 87.8,
-      "dvol21": 0.142746,
-      "stop_price": 339.108,
+      "score": 87.2,
+      "dvol21": 0.149367,
+      "stop_price": 335.036,
       "discovered": false,
       "incumbent": true
     },
@@ -47,9 +47,9 @@
       "sector": "航天与硬科技",
       "theme": "医疗手术机器人绝对龙头",
       "weight": 0.05,
-      "score": 77.8,
-      "dvol21": 0.28945,
-      "stop_price": 395.152,
+      "score": 79.5,
+      "dvol21": 0.289654,
+      "stop_price": 394.319,
       "discovered": false,
       "incumbent": true
     },
@@ -59,9 +59,9 @@
       "sector": "航天与硬科技",
       "theme": "智驾FSD、储能与人形机器人",
       "weight": 0.05,
-      "score": 76.7,
-      "dvol21": 0.497096,
-      "stop_price": 349.718,
+      "score": 78.3,
+      "dvol21": 0.497033,
+      "stop_price": 364.694,
       "discovered": false,
       "incumbent": true
     },
@@ -71,9 +71,9 @@
       "sector": "防御蓝筹现金牛",
       "theme": "开市客·会员制稳定现金流",
       "weight": 0.325,
-      "score": 97.6,
-      "dvol21": 0.09725,
-      "stop_price": 1053.225,
+      "score": 90.9,
+      "dvol21": 0.112166,
+      "stop_price": 1035.135,
       "discovered": false,
       "incumbent": true
     },
@@ -83,11 +83,20 @@
       "sector": "防御蓝筹现金牛",
       "theme": "沃尔玛·逆周期零售龙头",
       "weight": 0.325,
-      "score": 93.0,
-      "dvol21": 0.113818,
-      "stop_price": 126.669,
+      "score": 90.7,
+      "dvol21": 0.139503,
+      "stop_price": 123.219,
       "discovered": false,
       "incumbent": true
     }
-  ]
+  ],
+  "data_health": {
+    "signal_date": "2026-11-30",
+    "core_total": 44,
+    "core_fresh": 44,
+    "fresh_ratio": 1.0,
+    "benchmarks_fresh": true,
+    "stale_symbols": [],
+    "healthy": true
+  }
 }
