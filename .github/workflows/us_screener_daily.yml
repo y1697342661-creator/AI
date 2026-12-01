@@ -8,8 +8,9 @@ on:
       - ".github/workflows/us_screener_daily.yml"
       - "configs/screener_v1.0.0.json"
   schedule:
-    # Beijing Tue-Sat 06:30 (UTC Mon-Fri 22:30, right after US market close)
-    - cron: "30 22 * * 1-5"
+    # Off-peak redundant waves: Beijing Tue-Sat 06:17 & 06:47 (UTC Mon-Fri 22:17 & 22:47)
+    - cron: "17 22 * * 1-5"
+    - cron: "47 22 * * 1-5"
   workflow_dispatch:
     inputs:
       scan_mode:

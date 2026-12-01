@@ -5,10 +5,14 @@ name: US Stocks Screener-Linked Alpaca Paper Auto-Executor
 
 on:
   schedule:
-    # Summer (EDT, UTC-4): 14:00 UTC = 10:00 AM New York (22:00 Beijing) — 30 min after open
-    - cron: "0 14 * * 1-5"
-    # Winter (EST, UTC-5): 15:00 UTC = 10:00 AM New York (23:00 Beijing) — 30 min after open
-    - cron: "0 15 * * 1-5"
+    # Off-peak minutes (avoid :00 / :30 GitHub Actions global congestion) + 2 redundant waves per season.
+    # Idempotent client_order_id + 2% tolerance guarantees wave 2 is a safe no-op when wave 1 succeeds.
+    # Summer (EDT, UTC-4): 13:52 UTC (09:52 ET) & 14:27 UTC (10:27 ET)
+    - cron: "52 13 * * 1-5"
+    - cron: "27 14 * * 1-5"
+    # Winter (EST, UTC-5): 14:52 UTC (09:52 ET) & 15:27 UTC (10:27 ET)
+    - cron: "52 14 * * 1-5"
+    - cron: "27 15 * * 1-5"
   workflow_dispatch:
     inputs:
       action:
@@ -50,11 +54,11 @@ jobs:
               should_run = "true"
           else:
               mins = ny_now.hour * 60 + ny_now.minute
-              if 9 * 60 + 50 <= mins <= 10 * 60 + 45:
-                  print("Inside 10:00 AM New York execution window (30 min post-open). Proceeding.")
+              if 9 * 60 + 50 <= mins <= 11 * 60 + 30:
+                  print("Inside 09:50-11:30 AM New York execution window (post-open, absorbs GitHub cron delay). Proceeding.")
                   should_run = "true"
               else:
-                  print("Outside 10:00 AM New York window (off-season DST cron slot). Skipping cleanly.")
+                  print("Outside 09:50-11:30 AM New York window (off-season DST cron slot). Skipping cleanly.")
                   should_run = "false"
 
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
