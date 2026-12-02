@@ -1,7 +1,7 @@
 {
   "version": "screener-v2.2.0",
   "signal_date": "2026-12-02",
-  "computed_at": "2026-12-02T17:28:50",
+  "computed_at": "2026-12-02T17:54:26",
   "last_rebalance_date": "2026-12-01",
   "rebalance_action": "HOLD",
   "rebalance_reason": "HOLD_BIWEEKLY_WINDOW (持仓均健康，距下次常规换股 13 天)",
@@ -59,11 +59,11 @@
       "symbol": "MRNA",
       "sleeve": "OFFENSE",
       "sector": "全市场·医疗保健",
-      "theme": "Moderna Inc · 市值$102B · 日成交$1304M",
+      "theme": "Moderna Inc · 市值$102B · 日成交$1365M",
       "weight": 0.05,
-      "score": 95.6,
+      "score": 95.8,
       "dvol21": 0.513195,
-      "stop_price": 210.526,
+      "stop_price": 211.849,
       "discovered": true,
       "incumbent": true
     },
@@ -75,7 +75,7 @@
       "weight": 0.2167,
       "score": 97.2,
       "dvol21": 0.113074,
-      "stop_price": 1045.313,
+      "stop_price": 1047.143,
       "discovered": false,
       "incumbent": true
     },
@@ -85,9 +85,9 @@
       "sector": "防御蓝筹现金牛",
       "theme": "沃尔玛·逆周期零售龙头",
       "weight": 0.2167,
-      "score": 87.5,
+      "score": 87.3,
       "dvol21": 0.156712,
-      "stop_price": 120.927,
+      "stop_price": 121.052,
       "discovered": false,
       "incumbent": true
     },
@@ -97,9 +97,9 @@
       "sector": "防御蓝筹现金牛",
       "theme": "礼来·GLP-1医药成长防御",
       "weight": 0.2167,
-      "score": 92.5,
+      "score": 92.4,
       "dvol21": 0.191738,
-      "stop_price": 1316.435,
+      "stop_price": 1312.26,
       "discovered": false,
       "incumbent": true
     }
