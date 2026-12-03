@@ -971,6 +971,7 @@ def run_screener(
     refresh: bool = False,
     scan_mode: str = "curated",
     record_history: bool = False,
+    persist_allocation: bool = True,
     max_workers: int = 12,
 ) -> dict[str, Any]:
     cfg = load_screener_config()
@@ -1043,14 +1044,15 @@ def run_screener(
     )
     portfolio_plan["data_health"] = data_health
 
-    # Always persist latest rotation-compatible allocation snapshot
-    try:
-        SCREENER_ALLOCATION_FILE.write_text(
-            json.dumps(portfolio_plan, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
-    except Exception as exc:
-        log.warning("Failed to save latest_allocation.json: %s", exc)
+    # Persist latest rotation-compatible allocation snapshot only for official scheduled/CLI runs
+    if persist_allocation:
+        try:
+            SCREENER_ALLOCATION_FILE.write_text(
+                json.dumps(portfolio_plan, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+        except Exception as exc:
+            log.warning("Failed to save latest_allocation.json: %s", exc)
 
     filtered = apply_preset_filter(scored, preset=preset)
     if sector and sector != "ALL":

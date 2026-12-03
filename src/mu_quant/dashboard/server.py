@@ -83,7 +83,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     sector=sector,
                     refresh=do_refresh,
                     scan_mode=scan_mode,
-                    record_history=do_refresh,
+                    record_history=False,
+                    persist_allocation=False,
                 )
                 self._send_json(_clean_json(res))
             except Exception as exc:  # noqa: BLE001
