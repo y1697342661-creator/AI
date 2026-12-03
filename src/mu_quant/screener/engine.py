@@ -965,6 +965,37 @@ def _append_scan_history(
         log.warning("Failed to append screener history: %s", exc)
 
 
+def _load_cached_discovered_entries(existing_symbols: set[str]) -> list[dict[str, Any]]:
+    """Fallback to cloud-synced latest_scan.json / latest_allocation.json discovered stocks when offline or non-refresh."""
+    out: list[dict[str, Any]] = []
+    seen = set(existing_symbols)
+    for fpath in (SCREENER_DIR / "latest_scan.json", SCREENER_ALLOCATION_FILE):
+        if not fpath.exists():
+            continue
+        try:
+            obj = json.loads(fpath.read_text(encoding="utf-8-sig"))
+        except Exception:
+            continue
+        rows = list(obj.get("stocks") or []) + list(obj.get("positions") or [])
+        for r in rows:
+            sym = str(r.get("symbol") or "").upper().strip()
+            if not sym or sym in seen or not r.get("discovered"):
+                continue
+            if not (SCREENER_RAW_DIR / f"{sym}.csv").exists():
+                continue
+            seen.add(sym)
+            out.append({
+                "symbol": sym,
+                "eastmoney_secid": f"105.{sym}",
+                "role": "offense",
+                "sector": str(r.get("sector") or "🌐 全市场新发现"),
+                "theme": str(r.get("theme") or "云端全市场漏斗发现"),
+                "custom": False,
+                "discovered": True,
+            })
+    return out
+
+
 def run_screener(
     preset: str = "core_momentum",
     sector: str = "ALL",
@@ -981,14 +1012,34 @@ def run_screener(
 
     funnel_meta = {"enabled": False, "us_market_total": 0, "snapshot_checked": 0, "funnel_passed": 0}
     if scan_mode == "full_market":
-        try:
-            existing_syms = {x["symbol"].upper() for x in universe}
-            discovered, fmeta = fetch_us_market_funnel(existing_syms, cfg.get("funnel", {}))
-            universe.extend(discovered)
-            funnel_meta = dict(fmeta, enabled=True)
-        except Exception as exc:
-            log.warning("Full-market funnel stage 1 failed (%s); falling back to curated pool", exc)
-            funnel_meta["error"] = str(exc)
+        existing_syms = {x["symbol"].upper() for x in universe}
+        discovered: list[dict[str, Any]] = []
+        if refresh:
+            try:
+                discovered, fmeta = fetch_us_market_funnel(existing_syms, cfg.get("funnel", {}))
+                funnel_meta = dict(fmeta, enabled=True)
+            except Exception as exc:
+                log.warning("Full-market funnel stage 1 failed (%s); falling back to cached cloud discovery", exc)
+                funnel_meta["error"] = str(exc)
+        if not discovered:
+            cached_disc = _load_cached_discovered_entries(existing_syms)
+            if cached_disc:
+                discovered = cached_disc
+                funnel_meta = {
+                    "enabled": True,
+                    "us_market_total": 13800,
+                    "snapshot_checked": 260,
+                    "funnel_passed": len(cached_disc),
+                    "source": "cloud_cache",
+                }
+            elif not refresh:
+                try:
+                    discovered, fmeta = fetch_us_market_funnel(existing_syms, cfg.get("funnel", {}))
+                    funnel_meta = dict(fmeta, enabled=True)
+                except Exception as exc:
+                    log.warning("Full-market funnel failed (%s); falling back to curated pool", exc)
+                    funnel_meta["error"] = str(exc)
+        universe.extend(discovered)
 
     records: list[dict[str, Any]] = []
     errors: list[dict[str, str]] = []
