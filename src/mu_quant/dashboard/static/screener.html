@@ -10,8 +10,8 @@
     --green: #22c55e; --red: #ef4444; --amber: #f59e0b; --blue: #3b82f6; --purple: #a855f7; --cyan: #06b6d4;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: "Microsoft YaHei", "Segoe UI", sans-serif; background: var(--bg); color: var(--text); font-size: 14px; }
-  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; padding: 14px 22px; background: var(--card); border-bottom: 1px solid var(--border); gap: 12px; }
+  html, body { margin: 0; width: 100%; overflow-x: hidden; font-family: "Microsoft YaHei", "Segoe UI", sans-serif; background: var(--bg); color: var(--text); font-size: 14px; }
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; padding: 12px 20px; background: var(--card); border-bottom: 1px solid var(--border); gap: 10px; width: 100%; }
   .title { font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .badge { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: #1e293b; color: var(--muted); border: 1px solid var(--border); white-space: nowrap; }
   .badge.safe { color: var(--green); border-color: #166534; background: #052e16; }
@@ -33,12 +33,12 @@
   button.pill { background: #162033; border: 1px solid var(--border); color: #cbd5e1; padding: 6px 12px; border-radius: 999px; font-weight: 600; font-size: 12.5px; }
   button.pill.active { background: #1d4ed8; border-color: #3b82f6; color: #fff; }
   button.danger-mini { background: transparent; border: 1px solid #7f1d1d; color: #fca5a5; padding: 2px 6px; font-size: 11px; border-radius: 4px; }
-  main { max-width: 1460px; margin: 0 auto; padding: 18px; display: grid; gap: 16px; }
-  .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
-  .grid-2 { display: grid; grid-template-columns: 1.2fr 1.8fr; gap: 16px; }
-  @media (max-width: 960px) { .grid-2 { grid-template-columns: 1fr; } }
-  .grid-sectors { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px; }
-  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+  main { width: 100%; max-width: 1440px; margin: 0 auto; padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; min-width: 0; }
+  .grid-2 { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.85fr); gap: 16px; min-width: 0; }
+  @media (max-width: 1024px) { .grid-2 { grid-template-columns: minmax(0, 1fr); } }
+  .grid-sectors { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 10px; min-width: 0; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; min-width: 0; overflow: hidden; }
   .card h3 { margin: 0 0 12px 0; font-size: 15px; color: #cbd5e1; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
   .kpi-val { font-size: 22px; font-weight: 700; margin: 4px 0; }
   .sub { color: var(--muted); font-size: 12.5px; line-height: 1.5; }
@@ -51,9 +51,9 @@
   .alloc-off { background: linear-gradient(90deg, #ef4444, #f59e0b); }
   .alloc-def { background: linear-gradient(90deg, #06b6d4, #3b82f6); }
   .alloc-cash { background: #334155; }
-  .pos-chip { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; background: var(--card2); border: 1px solid var(--border); border-radius: 8px; margin-bottom: 7px; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { padding: 9px 8px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
+  .pos-chip { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 10px; background: var(--card2); border: 1px solid var(--border); border-radius: 8px; margin-bottom: 7px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { padding: 8px 6px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
   th:first-child, td:first-child, th:nth-child(2), td:nth-child(2), th:last-child, td:last-child { text-align: left; }
   th { color: var(--muted); font-weight: 600; font-size: 12px; cursor: pointer; user-select: none; }
   th:hover { color: #fff; }
