@@ -261,6 +261,8 @@ def _fetch_yahoo_kline(symbol: str, range_str: str = "3y", timeout: int = 12) ->
     timestamps = res.get("timestamp") or []
     quotes = ((res.get("indicators") or {}).get("quote")) or [{}]
     q = quotes[0] if quotes else {}
+    adj_list = ((res.get("indicators") or {}).get("adjclose")) or [{}]
+    adj_closes = (adj_list[0] or {}).get("adjclose") or []
     opens, highs, lows, closes, vols = (
         q.get("open") or [],
         q.get("high") or [],
@@ -269,16 +271,20 @@ def _fetch_yahoo_kline(symbol: str, range_str: str = "3y", timeout: int = 12) ->
         q.get("volume") or [],
     )
     rows = []
-    for ts, o, h, l, c, v in zip(timestamps, opens, highs, lows, closes, vols):
+    for idx_bar, (ts, o, h, l, c, v) in enumerate(zip(timestamps, opens, highs, lows, closes, vols)):
         if None in (o, h, l, c):
             continue
+        cf = float(c)
+        # Apply split/dividend adjustment ratio so Yahoo fallback matches EastMoney fqt=1 forward-adjusted parity
+        adj_c = adj_closes[idx_bar] if idx_bar < len(adj_closes) else None
+        ratio = (float(adj_c) / cf) if (adj_c is not None and cf > 0) else 1.0
         dt_str = dt.datetime.fromtimestamp(int(ts), tz=dt.timezone.utc).strftime("%Y-%m-%d")
         rows.append({
             "Date": dt_str,
-            "Open": float(o),
-            "High": float(h),
-            "Low": float(l),
-            "Close": float(c),
+            "Open": float(o) * ratio,
+            "High": float(h) * ratio,
+            "Low": float(l) * ratio,
+            "Close": cf * ratio,
             "Volume": float(v or 0.0),
         })
     if not rows:
@@ -315,10 +321,11 @@ def load_or_refresh_stock(item: dict[str, Any], refresh: bool = False) -> pd.Dat
                 log.warning("Yahoo fallback also failed for %s (%s); using cache (%d rows).", sym, e2, len(existing))
 
         if not fresh.empty and len(fresh) >= 30:
-            if existing.empty or len(fresh) >= len(existing) * 0.8:
+            if existing.empty:
                 fresh.to_csv(cache_path)
                 existing = fresh
             else:
+                # Always union-merge with existing long history so daily 2023+ refreshes never truncate 2020-2022 bars
                 combined = pd.concat([existing, fresh])
                 combined = combined[~combined.index.duplicated(keep="last")].sort_index()
                 combined.to_csv(cache_path)

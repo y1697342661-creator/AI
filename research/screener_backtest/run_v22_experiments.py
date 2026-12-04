@@ -53,14 +53,19 @@ def run_exp(
     atr_df: pd.DataFrame,
     meta: dict[str, dict[str, Any]],
     *,
+    start_date: str = "2021-01-04",
+    end_date: str | None = None,
     cost_rate: float = 0.0015,
     regime_band: float = 0.0,
     defense_slots: int = 2,
     trail_atr_mult: float | None = None,
     catastrophic_stop_pct: float | None = None,
+    use_live_cadence: bool = False,
+    cadence_days: int = 14,
 ) -> dict[str, Any]:
     dates = panel["dates"]
-    start_idx = int(dates.searchsorted(pd.Timestamp("2021-01-04")))
+    start_idx = int(dates.searchsorted(pd.Timestamp(start_date)))
+    end_idx = int(dates.searchsorted(pd.Timestamp(end_date), side="right")) if end_date else len(dates)
     off_syms = [s for s, m in meta.items() if m["role"] == "offense"]
     def_syms = [s for s, m in meta.items() if m["role"] == "defense"]
     sma200_spy = panel["close"]["SPY"].rolling(200, min_periods=200).mean()
@@ -76,8 +81,10 @@ def run_exp(
     spy_state, qqq_state = True, True
     regime_switches = 0
     prev_reg = ""
+    last_rebal_ts: pd.Timestamp | None = None
+    _SEV = {"BULL": 0, "NEUTRAL": 1, "BEAR": 2}
 
-    for i in range(start_idx, len(dates)):
+    for i in range(start_idx, end_idx):
         # 1. Fill pending orders at Open
         if pending_tw is not None:
             po = cash + sum(
@@ -161,7 +168,29 @@ def run_exp(
             else:
                 qqq_state = bool(sc_qqq > ma_qqq)
 
-        is_rebal_day = ((i - start_idx) % 10 == 0)
+        if use_live_cadence:
+            # Align strictly with production engine.py: 14 calendar days + daily emergency regime downgrade / MA200 stop
+            vs_daily = [s for s in meta if pd.notna(panel["close"][s].iat[i]) and pd.notna(panel["mom60"][s].iat[i])]
+            ov_daily = [s for s in off_syms if s in vs_daily]
+            br_daily = sum(1 for s in ov_daily if bool(panel["above200"][s].iat[i])) / max(1, len(ov_daily))
+            if spy_state and qqq_state and br_daily >= 0.50:
+                cur_reg_d = "BULL"
+            elif (not spy_state and not qqq_state) or br_daily < 0.25:
+                cur_reg_d = "BEAR"
+            else:
+                cur_reg_d = "NEUTRAL"
+            reg_downgraded = bool(prev_reg and _SEV[cur_reg_d] > _SEV[prev_reg])
+            ma200_broken = any(
+                (s in panel["above200"].columns and not bool(panel["above200"][s].iat[i]))
+                for s in shares
+            )
+            days_elapsed = (dates[i] - last_rebal_ts).days if last_rebal_ts is not None else cadence_days
+            is_rebal_day = (last_rebal_ts is None) or (days_elapsed >= cadence_days) or reg_downgraded or ma200_broken
+            if is_rebal_day:
+                last_rebal_ts = dates[i]
+        else:
+            is_rebal_day = ((i - start_idx) % 10 == 0)
+
         if stopped_today and not is_rebal_day:
             stop_hits += len(stopped_today)
             # Emergency exit stopped symbols next open
@@ -271,6 +300,7 @@ def main() -> None:
         ("ExpC_TrailStop_3.0ATR",          dict(cost_rate=0.0015, regime_band=0.0,   defense_slots=2, trail_atr_mult=3.0)),
         ("Combined_v2.2.0 (ExpA+ExpB)",    dict(cost_rate=0.0015, regime_band=0.015, defense_slots=3, trail_atr_mult=None)),
         ("Combined_v2.2.0 + Stop18%",      dict(cost_rate=0.0015, regime_band=0.015, defense_slots=3, catastrophic_stop_pct=0.18)),
+        ("LiveAligned_v2.2.0 + Stop18%",   dict(cost_rate=0.0015, regime_band=0.015, defense_slots=3, catastrophic_stop_pct=0.18, use_live_cadence=True)),
     ]
 
     out: dict[str, Any] = {}

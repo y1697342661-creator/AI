@@ -362,14 +362,6 @@ def apply_execution_risk_guard(
         brake_scale = round(1.0 - frac * (1.0 - dd_min_scale), 4)
         brake_status = "FULL_BRAKE" if frac >= 1.0 else "SOFT_BRAKE"
 
-    # Build reference stop distance from screener allocation (2.5x ATR)
-    alloc_stop_map: dict[str, float] = {}
-    for p in alloc.get("positions") or []:
-        sym = str(p.get("symbol") or "").upper()
-        sp = p.get("stop_price")
-        if sym and sp is not None and float(sp) > 0:
-            alloc_stop_map[sym] = float(sp)
-
     # 2) Ratchet-up trailing stop per currently held position
     prev_stops: dict[str, Any] = dict(state.get("trailing_stops") or {})
     new_stops: dict[str, Any] = {}
