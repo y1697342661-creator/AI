@@ -312,6 +312,73 @@ class TestUsStockScreenerV2(unittest.TestCase):
         # Core denominator must remain 2 (SPY + QQQ), unaffected by discovered incumbent SN
         self.assertEqual(res["portfolio_plan"]["data_health"]["core_total"], 2)
 
+    def test_multichannel_funnel_and_adtv20_liquidity_gate(self) -> None:
+        from unittest.mock import patch
+        import mu_quant.screener.engine as eng
+
+        # 1) Multi-channel Stage-1 union: f20 (mcap) + f24 (60d mom) + f6 (turnover) with dedup & fault tolerance
+        def _mock_channel(fid: str, fetch_size: int, timeout: int = 15):
+            if fid == "f20":
+                return 13800, [
+                    {"f12": "QUIET", "f13": "106", "f14": "QuietLeader", "f2": 100.0, "f6": 15_000_000, "f20": 80_000_000_000, "f100": "工业"},
+                ]
+            if fid == "f24":
+                raise TimeoutError("simulated f24 timeout")
+            return 13800, [
+                {"f12": "QUIET", "f13": "106", "f14": "QuietLeader", "f2": 100.0, "f6": 15_000_000, "f20": 80_000_000_000, "f100": "工业"},
+                {"f12": "SPIKE", "f13": "105", "f14": "OneDaySpike", "f2": 20.0, "f6": 120_000_000, "f20": 5_000_000_000, "f100": "科技"},
+            ]
+
+        with patch.object(eng, "_fetch_eastmoney_snapshot_channel", side_effect=_mock_channel):
+            disc, fmeta = eng.fetch_us_market_funnel(set(), load_screener_config()["funnel"])
+        self.assertEqual([d["symbol"] for d in disc], ["QUIET", "SPIKE"])
+        self.assertEqual(fmeta["channels"]["市值底盘"], 1)
+        self.assertEqual(fmeta["channels"]["活跃成交"], 1)
+
+        # 2) Stage-2 ADTV20 gate: QUIET ($120M avg, quiet last day) passes; SPIKE ($5M avg + 1-day spike) is filtered out
+        df_quiet = _make_synthetic_ohlcv(n=260, drift=0.002, vol=0.01, seed=10)
+        df_quiet["Close"] = 100.0
+        df_quiet["Volume"] = 1_200_000.0  # $120M/day avg
+        df_quiet.iloc[-1, df_quiet.columns.get_loc("Volume")] = 150_000.0  # quiet single day ($15M)
+
+        df_spike = _make_synthetic_ohlcv(n=260, drift=0.002, vol=0.01, seed=11)
+        df_spike["Close"] = 20.0
+        df_spike["Volume"] = 200_000.0  # $4M/day normal
+        df_spike.iloc[-1, df_spike.columns.get_loc("Volume")] = 6_000_000.0  # 1-day $120M spike -> ADTV20 ~$9.8M < $50M
+
+        fake_cfg = {
+            "version": "screener-v2.2.0",
+            "name": "test",
+            "benchmark": "QQQ",
+            "rules": load_screener_config()["rules"],
+            "funnel": load_screener_config()["funnel"],
+            "allocation": load_screener_config()["allocation"],
+            "presets": load_screener_config()["presets"],
+            "universe": [
+                {"symbol": "SPY", "eastmoney_secid": "107.SPY", "role": "benchmark", "sector": "ETF", "theme": "SPY"},
+                {"symbol": "QQQ", "eastmoney_secid": "105.QQQ", "role": "benchmark", "sector": "ETF", "theme": "QQQ"},
+            ],
+        }
+
+        def _mock_load(item: dict, refresh: bool = False) -> pd.DataFrame:
+            if item["symbol"] == "QUIET":
+                return df_quiet
+            if item["symbol"] == "SPIKE":
+                return df_spike
+            return _make_synthetic_ohlcv(n=260, drift=0.001, vol=0.01, seed=12)
+
+        with (
+            patch.object(eng, "load_screener_config", return_value=fake_cfg),
+            patch.object(eng, "_load_previous_allocation", return_value=None),
+            patch.object(eng, "fetch_us_market_funnel", return_value=(disc, dict(fmeta, enabled=True))),
+            patch.object(eng, "load_or_refresh_stock", side_effect=_mock_load),
+        ):
+            res = eng.run_screener(preset="all", refresh=True, scan_mode="full_market", persist_allocation=False)
+        syms = {s["symbol"] for s in res["stocks"]}
+        self.assertIn("QUIET", syms)
+        self.assertNotIn("SPIKE", syms)
+        self.assertEqual(res["funnel"]["adtv20_filtered"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

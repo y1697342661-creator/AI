@@ -148,76 +148,116 @@ def _fetch_eastmoney_kline(secid: str, beg: str = "20200101", timeout: int = 12)
     return _filter_completed_us_bars(df.set_index("Date").sort_index())
 
 
+def _fetch_eastmoney_snapshot_channel(fid: str, fetch_size: int, timeout: int = 15) -> tuple[int, list[dict[str, Any]]]:
+    """Fetch one EastMoney US full-market ranking channel (`f20`=mcap, `f6`=turnover, `f24`=60d return)."""
+    url = (
+        f"https://push2.eastmoney.com/api/qt/clist/get?"
+        f"pn=1&pz={fetch_size}&po=1&np=1&fltt=2&invt=2&fid={fid}"
+        f"&fs=m:105,m:106,m:107&fields=f12,f13,f14,f2,f3,f6,f20,f24,f100"
+    )
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        data = json.loads(r.read().decode("utf-8"))
+    total_market = int((data.get("data") or {}).get("total") or 0)
+    diffs = (data.get("data") or {}).get("diff") or []
+    return total_market, diffs
+
+
 def fetch_us_market_funnel(
     existing_symbols: set[str],
     funnel_cfg: dict[str, Any],
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """Stage 1: Scan EastMoney full US market snapshot and extract top liquid real equities."""
-    fetch_size = int(funnel_cfg.get("snapshot_fetch_size", 260))
-    top_n = int(funnel_cfg.get("funnel_top_n", 60))
+    """Stage 1 Multi-Channel US Market Funnel (Market Cap + 60D Momentum + Daily Turnover union).
+
+    Fixes the single-day turnover blind spot:
+    - Channel A (`f20`, Market Cap): captures steady mega/large-cap leaders even on quiet pullback days.
+    - Channel B (`f24`, 60D Return): captures mid/large-cap uptrend breakouts before peak turnover.
+    - Channel C (`f6`, Daily Turnover): captures fresh high-liquidity institutional flow.
+    Stage 2 subsequently enforces a strict 20-day Average Dollar Volume (ADTV20 >= $50M) liquidity gate
+    so one-day news spikes with thin normal liquidity are filtered out.
+    """
+    top_n = int(funnel_cfg.get("funnel_top_n", 100))
     min_px = float(funnel_cfg.get("min_price_usd", 5.0))
     min_mcap = float(funnel_cfg.get("min_market_cap_usd", 3_000_000_000))
-    min_amt = float(funnel_cfg.get("min_daily_turnover_usd", 50_000_000))
+    # Light Stage-1 floor ($10M) only drops halted/dead tickers; strict $50M liquidity is enforced via ADTV20 in Stage 2
+    min_amt_stage1 = float(funnel_cfg.get("min_daily_turnover_usd", 10_000_000))
 
-    url = (
-        f"https://push2.eastmoney.com/api/qt/clist/get?"
-        f"pn=1&pz={fetch_size}&po=1&np=1&fltt=2&invt=2&fid=f6"
-        f"&fs=m:105,m:106,m:107&fields=f12,f13,f14,f2,f3,f6,f20,f100"
-    )
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    with urllib.request.urlopen(req, timeout=15) as r:
-        data = json.loads(r.read().decode("utf-8"))
+    channels = [
+        ("f20", "市值底盘", int(funnel_cfg.get("mcap_fetch_size", 250)), int(funnel_cfg.get("mcap_top_n", 70))),
+        ("f24", "60日强势", int(funnel_cfg.get("mom60_fetch_size", 150)), int(funnel_cfg.get("mom60_top_n", 25))),
+        ("f6",  "活跃成交", int(funnel_cfg.get("turnover_fetch_size", 200)), int(funnel_cfg.get("turnover_top_n", 30))),
+    ]
 
-    total_market = int((data.get("data") or {}).get("total") or 0)
-    diffs = (data.get("data") or {}).get("diff") or []
-
+    total_market = 0
+    total_checked = 0
+    channel_counts: dict[str, int] = {}
+    channel_errors: list[str] = []
     discovered: list[dict[str, Any]] = []
     seen = set(existing_symbols)
-    for row in diffs:
-        sym = str(row.get("f12") or "").upper().strip()
-        mkt = str(row.get("f13") or "").strip()
-        name = str(row.get("f14") or "").strip()
-        px = row.get("f2")
-        amt = row.get("f6")
-        mcap = row.get("f20")
-        industry = str(row.get("f100") or "").strip()
 
-        if not sym or sym in seen or mkt not in ("105", "106", "107"):
-            continue
-        # Skip non-standard tickers with dots/warrants/units
-        if not sym.isalnum() or len(sym) > 5:
-            continue
-        try:
-            px_f = float(px)
-            amt_f = float(amt)
-            mcap_f = float(mcap)
-        except (TypeError, ValueError):
-            # ETFs / leveraged funds usually have mcap == '-'
-            continue
-
-        if px_f < min_px or amt_f < min_amt or mcap_f < min_mcap:
-            continue
-        upper_name = f"{name} {sym}".upper()
-        if any(kw in upper_name for kw in _LEVERAGED_KEYWORDS) or "ETF" in upper_name:
-            continue
-
-        seen.add(sym)
-        discovered.append({
-            "symbol": sym,
-            "eastmoney_secid": f"{mkt}.{sym}",
-            "role": "offense",
-            "sector": f"全市场·{industry}" if (industry and industry != "-") else "全市场活跃正股",
-            "theme": f"{name} · 市值${mcap_f/1e9:.0f}B · 日成交${amt_f/1e6:.0f}M",
-            "custom": False,
-            "discovered": True,
-        })
+    for fid, ch_label, fetch_sz, ch_cap in channels:
         if len(discovered) >= top_n:
             break
+        try:
+            mkt_total, diffs = _fetch_eastmoney_snapshot_channel(fid, fetch_sz)
+        except Exception as exc:
+            log.warning("Funnel channel %s (%s) failed: %s", fid, ch_label, exc)
+            channel_errors.append(f"{fid}:{exc}")
+            continue
+        total_market = max(total_market, mkt_total)
+        total_checked += len(diffs)
+        added_here = 0
+
+        for row in diffs:
+            if added_here >= ch_cap or len(discovered) >= top_n:
+                break
+            sym = str(row.get("f12") or "").upper().strip()
+            mkt = str(row.get("f13") or "").strip()
+            name = str(row.get("f14") or "").strip()
+            px = row.get("f2")
+            amt = row.get("f6")
+            mcap = row.get("f20")
+            industry = str(row.get("f100") or "").strip()
+
+            if not sym or sym in seen or mkt not in ("105", "106", "107"):
+                continue
+            if not sym.isalnum() or len(sym) > 5:
+                continue
+            try:
+                px_f = float(px)
+                amt_f = float(amt)
+                mcap_f = float(mcap)
+            except (TypeError, ValueError):
+                continue
+
+            if px_f < min_px or amt_f < min_amt_stage1 or mcap_f < min_mcap:
+                continue
+            upper_name = f"{name} {sym}".upper()
+            if any(kw in upper_name for kw in _LEVERAGED_KEYWORDS) or "ETF" in upper_name:
+                continue
+
+            seen.add(sym)
+            added_here += 1
+            discovered.append({
+                "symbol": sym,
+                "eastmoney_secid": f"{mkt}.{sym}",
+                "role": "offense",
+                "sector": f"全市场·{industry}" if (industry and industry != "-") else "全市场活跃正股",
+                "theme": f"{name} · 市值${mcap_f/1e9:.0f}B · [{ch_label}]",
+                "custom": False,
+                "discovered": True,
+                "funnel_channel": fid,
+            })
+        channel_counts[ch_label] = added_here
+
+    if not discovered and channel_errors:
+        raise RuntimeError(f"All funnel channels failed: {'; '.join(channel_errors)}")
 
     meta = {
         "us_market_total": total_market,
-        "snapshot_checked": len(diffs),
+        "snapshot_checked": total_checked,
         "funnel_passed": len(discovered),
+        "channels": channel_counts,
     }
     return discovered, meta
 
@@ -450,6 +490,8 @@ def compute_stock_factors(df: pd.DataFrame, item: dict[str, Any], rules: dict[st
     high_52w = df["High"].rolling(252, min_periods=20).max()
     vol_ma5 = vol.rolling(5, min_periods=5).mean()
     vol_ma20 = vol.rolling(20, min_periods=20).mean()
+    # Strictly causal 20-day Average Dollar Volume (ADTV20) for Stage-2 liquidity gating
+    adtv20_s = (close * vol).rolling(20, min_periods=10).mean()
 
     def _val(s: pd.Series) -> float | None:
         v = s.iloc[-1]
@@ -471,6 +513,7 @@ def compute_stock_factors(df: pd.DataFrame, item: dict[str, Any], rules: dict[st
     h52_v = _val(high_52w)
     vm5_v = _val(vol_ma5)
     vm20_v = _val(vol_ma20)
+    adtv20_v = _val(adtv20_s)
 
     above_ma200 = bool(ma200_v is not None and c_val > ma200_v)
     above_ma50 = bool(ma50_v is not None and c_val > ma50_v)
@@ -529,6 +572,7 @@ def compute_stock_factors(df: pd.DataFrame, item: dict[str, Any], rules: dict[st
         "high_52w": round(h52_v, 3) if h52_v is not None else None,
         "drawdown_52w": round(dd_52w, 6) if dd_52w is not None else None,
         "vol_ratio": round(vol_ratio, 3),
+        "adtv20_usd": round(adtv20_v, 0) if adtv20_v is not None else None,
         "rsi14": round(rsi_v, 2) if rsi_v is not None else None,
         "atr14": round(atr_v, 3) if atr_v is not None else None,
         "stop_price": round(stop_px, 3) if stop_px is not None else None,
@@ -1143,7 +1187,28 @@ def run_screener(
                 log.warning("Screener skipped %s: %s", sym, exc)
                 errors.append({"symbol": sym, "error": str(exc)})
 
-    scored = _score_and_tag(records, rules, benchmark=benchmark)
+    held_syms = (
+        {str(p.get("symbol") or "").upper().strip() for p in prev_alloc.get("positions", [])}
+        if isinstance(prev_alloc, dict)
+        else set()
+    )
+    min_adtv20 = float(cfg.get("funnel", {}).get("min_adtv20_usd", 50_000_000))
+    adtv20_filtered = 0
+    filtered_records: list[dict[str, Any]] = []
+    for r in records:
+        # Enforce 20-day Average Dollar Volume gate on newly discovered full-market candidates
+        # (never drop core pool or currently held incumbents so monitoring stays uninterrupted)
+        if r.get("discovered") and r["symbol"] not in held_syms:
+            adtv = r.get("adtv20_usd")
+            if adtv is None or float(adtv) < min_adtv20:
+                adtv20_filtered += 1
+                continue
+        filtered_records.append(r)
+    if funnel_meta.get("enabled"):
+        funnel_meta["adtv20_filtered"] = adtv20_filtered
+        funnel_meta["min_adtv20_usd"] = min_adtv20
+
+    scored = _score_and_tag(filtered_records, rules, benchmark=benchmark)
     regime = evaluate_market_regime(scored, cfg["allocation"], prev_allocation=prev_alloc)
     signal_date = max((r["date"] for r in scored), default="")
 
