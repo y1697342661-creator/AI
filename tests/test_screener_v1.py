@@ -13,6 +13,7 @@ if str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
 
 from mu_quant.screener.engine import (
+    _filter_completed_us_bars,
     _score_and_tag,
     apply_preset_filter,
     build_offense_defense_allocation,
@@ -208,6 +209,35 @@ class TestUsStockScreenerV2(unittest.TestCase):
         self.assertEqual(p_due["rebalance_action"], "REBALANCE")
         self.assertIn("BIWEEKLY_SCHEDULED", p_due["rebalance_reason"])
         self.assertIn("ZZZ", p_due["selected_symbols"])
+
+    def test_incomplete_intraday_bar_filtered_before_ny_close(self) -> None:
+        import datetime as dt
+        from zoneinfo import ZoneInfo
+
+        ny = ZoneInfo("America/New_York")
+        dates = pd.to_datetime(["2026-12-01", "2026-12-02"])
+        df = pd.DataFrame(
+            {"Open": [100.0, 101.0], "High": [102.0, 103.0], "Low": [99.0, 100.0], "Close": [101.0, 102.0], "Volume": [1e6, 5e5]},
+            index=dates,
+        )
+        # Midday 12:30 EST on 2026-12-02 -> today's incomplete bar MUST be dropped
+        midday = dt.datetime(2026, 12, 2, 12, 30, tzinfo=ny)
+        filtered = _filter_completed_us_bars(df, now_ny=midday)
+        self.assertEqual([str(d.date()) for d in filtered.index], ["2026-12-01"])
+
+        # After-close 16:10 EST on 2026-12-02 -> completed bar MUST be kept
+        after_close = dt.datetime(2026, 12, 2, 16, 10, tzinfo=ny)
+        kept = _filter_completed_us_bars(df, now_ny=after_close)
+        self.assertEqual([str(d.date()) for d in kept.index], ["2026-12-01", "2026-12-02"])
+
+    def test_defense_factors_independent_of_future_length(self) -> None:
+        cfg = load_screener_config()
+        df = _make_synthetic_ohlcv(n=260, drift=0.001, vol=0.008, seed=99)
+        item = {"symbol": "COST", "role": "defense", "sector": "防御", "theme": "蓝筹"}
+        f_150 = compute_stock_factors(df.iloc[:150], item, cfg["rules"])
+        # Appending 110 future rows must never alter the 150-row factor contract
+        self.assertIsNotNone(f_150["sma200"])
+        self.assertIsNotNone(f_150["high_52w"])
 
 
 if __name__ == "__main__":

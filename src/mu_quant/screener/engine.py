@@ -24,9 +24,44 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
+
+_NY_TZ = ZoneInfo("America/New_York")
+
+
+def _utc_now_iso() -> str:
+    return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+
+
+def _filter_completed_us_bars(
+    df: pd.DataFrame,
+    *,
+    now_ny: dt.datetime | None = None,
+) -> pd.DataFrame:
+    """Drop today's incomplete intraday US daily bar if called before 16:05 America/New_York.
+
+    Prevents intraday/midday manual or scheduled runs from reading an unfinished daily candle
+    as a completed close bar (A-1 close-bar gate).
+    """
+    if df.empty:
+        return df
+    cur_ny = now_ny if now_ny is not None else dt.datetime.now(_NY_TZ)
+    if cur_ny.tzinfo is None:
+        cur_ny = cur_ny.replace(tzinfo=_NY_TZ)
+    else:
+        cur_ny = cur_ny.astimezone(_NY_TZ)
+    # US regular session closes at 16:00 ET; allow 5-min settlement buffer (16:05 ET)
+    if cur_ny.weekday() < 5 and (cur_ny.hour < 16 or (cur_ny.hour == 16 and cur_ny.minute < 5)):
+        today_ny = cur_ny.date()
+        mask = df.index.date < today_ny
+        if not mask.all():
+            dropped = int((~mask).sum())
+            log.info("Filtered %d incomplete intraday bar(s) >= %s (NY time %s)", dropped, today_ny, cur_ny.strftime("%H:%M %Z"))
+            return df.loc[mask].copy()
+    return df
 
 _SRC = Path(__file__).resolve().parents[2]
 if str(_SRC) not in sys.path:
@@ -85,7 +120,7 @@ def load_screener_config() -> dict[str, Any]:
     return cfg
 
 
-def _fetch_eastmoney_kline(secid: str, beg: str = "20230101", timeout: int = 12) -> pd.DataFrame:
+def _fetch_eastmoney_kline(secid: str, beg: str = "20200101", timeout: int = 12) -> pd.DataFrame:
     url = (
         f"https://push2his.eastmoney.com/api/qt/stock/kline/get?"
         f"secid={secid}&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56"
@@ -110,7 +145,7 @@ def _fetch_eastmoney_kline(secid: str, beg: str = "20230101", timeout: int = 12)
     if df.empty:
         return df
     df["Date"] = pd.to_datetime(df["Date"])
-    return df.set_index("Date").sort_index()
+    return _filter_completed_us_bars(df.set_index("Date").sort_index())
 
 
 def fetch_us_market_funnel(
@@ -241,7 +276,7 @@ def remove_custom_symbol(symbol: str) -> dict[str, Any]:
     return {"ok": True, "symbol": sym}
 
 
-def _fetch_yahoo_kline(symbol: str, range_str: str = "3y", timeout: int = 12) -> pd.DataFrame:
+def _fetch_yahoo_kline(symbol: str, range_str: str = "7y", timeout: int = 12) -> pd.DataFrame:
     """Free secondary fallback kline fetcher via Yahoo Finance public chart API (zero API key)."""
     sym = symbol.upper().strip().replace(".", "-")
     url = f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}?interval=1d&range={range_str}"
@@ -278,7 +313,7 @@ def _fetch_yahoo_kline(symbol: str, range_str: str = "3y", timeout: int = 12) ->
         # Apply split/dividend adjustment ratio so Yahoo fallback matches EastMoney fqt=1 forward-adjusted parity
         adj_c = adj_closes[idx_bar] if idx_bar < len(adj_closes) else None
         ratio = (float(adj_c) / cf) if (adj_c is not None and cf > 0) else 1.0
-        dt_str = dt.datetime.fromtimestamp(int(ts), tz=dt.timezone.utc).strftime("%Y-%m-%d")
+        dt_str = dt.datetime.fromtimestamp(int(ts), tz=_NY_TZ).strftime("%Y-%m-%d")
         rows.append({
             "Date": dt_str,
             "Open": float(o) * ratio,
@@ -291,7 +326,8 @@ def _fetch_yahoo_kline(symbol: str, range_str: str = "3y", timeout: int = 12) ->
         return pd.DataFrame()
     df = pd.DataFrame(rows)
     df["Date"] = pd.to_datetime(df["Date"])
-    return df.drop_duplicates(subset=["Date"], keep="last").set_index("Date").sort_index()
+    df = df.drop_duplicates(subset=["Date"], keep="last").set_index("Date").sort_index()
+    return _filter_completed_us_bars(df)
 
 
 def load_or_refresh_stock(item: dict[str, Any], refresh: bool = False) -> pd.DataFrame:
@@ -305,15 +341,17 @@ def load_or_refresh_stock(item: dict[str, Any], refresh: bool = False) -> pd.Dat
     )
 
     if refresh or existing.empty:
+        # Always fetch full single-vendor forward-adjusted history from 2020-01-01 (eliminates
+        # 2022/2023 cross-base adjustment splicing discontinuities and volume-scale mismatches).
         fresh = pd.DataFrame()
         try:
-            fresh = _fetch_eastmoney_kline(item["eastmoney_secid"], beg="20230101")
+            fresh = _fetch_eastmoney_kline(item["eastmoney_secid"], beg="20200101")
         except Exception as e:
             log.warning("EastMoney refresh failed for %s (%s); trying Yahoo fallback.", sym, e)
 
         if fresh.empty or len(fresh) < 30:
             try:
-                yf_df = _fetch_yahoo_kline(sym)
+                yf_df = _fetch_yahoo_kline(sym, range_str="7y")
                 if not yf_df.empty and len(yf_df) >= 30:
                     fresh = yf_df
                     log.info("Yahoo fallback succeeded for %s (%d rows).", sym, len(fresh))
@@ -321,15 +359,33 @@ def load_or_refresh_stock(item: dict[str, Any], refresh: bool = False) -> pd.Dat
                 log.warning("Yahoo fallback also failed for %s (%s); using cache (%d rows).", sym, e2, len(existing))
 
         if not fresh.empty and len(fresh) >= 30:
-            if existing.empty:
+            # Replace with coherent single-source adjusted series whenever it covers at least
+            # as much history or starts <= 2020-06-01; avoid stitching incompatible adjustment bases.
+            if existing.empty or fresh.index[0] <= existing.index[0] or fresh.index[0] <= pd.Timestamp("2020-06-01"):
                 fresh.to_csv(cache_path)
                 existing = fresh
             else:
-                # Always union-merge with existing long history so daily 2023+ refreshes never truncate 2020-2022 bars
-                combined = pd.concat([existing, fresh])
-                combined = combined[~combined.index.duplicated(keep="last")].sort_index()
-                combined.to_csv(cache_path)
-                existing = combined
+                # Rare case (e.g. exchange switch like PLTR): align old segment by overlap ratio before merging
+                overlap = existing.index.intersection(fresh.index)
+                if len(overlap) > 0:
+                    anchor = overlap[0]
+                    old_c = float(existing.loc[anchor, "Close"])
+                    new_c = float(fresh.loc[anchor, "Close"])
+                    if old_c > 0 and new_c > 0:
+                        adj_ratio = new_c / old_c
+                        pre_old = existing.loc[existing.index < anchor].copy()
+                        for c_col in ("Open", "High", "Low", "Close"):
+                            pre_old[c_col] = pre_old[c_col] * adj_ratio
+                        combined = pd.concat([pre_old, fresh])
+                        combined = combined[~combined.index.duplicated(keep="last")].sort_index()
+                        combined.to_csv(cache_path)
+                        existing = combined
+                    else:
+                        fresh.to_csv(cache_path)
+                        existing = fresh
+                else:
+                    fresh.to_csv(cache_path)
+                    existing = fresh
 
     if existing.empty:
         raise RuntimeError(f"无法获取 {sym} 历史行情")
@@ -378,8 +434,8 @@ def compute_stock_factors(df: pd.DataFrame, item: dict[str, Any], rules: dict[st
 
     sma20 = close.rolling(ma20_n, min_periods=ma20_n).mean()
     sma50 = close.rolling(ma50_n, min_periods=ma50_n).mean()
-    # For shorter-history defensive ETFs like SGOV (~194 bars), allow min_periods=120 fallback
-    min_ma200 = min(ma200_n, max(120, len(df))) if item.get("role") == "defense" else ma200_n
+    # Fixed constant min_periods (never depends on total len(df) so function is strictly causal even on full-panel calls)
+    min_ma200 = 120 if item.get("role") == "defense" else ma200_n
     sma200 = close.rolling(ma200_n, min_periods=min_ma200).mean()
 
     mom20 = close / close.shift(m20_n) - 1.0
@@ -391,7 +447,7 @@ def compute_stock_factors(df: pd.DataFrame, item: dict[str, Any], rules: dict[st
 
     atr14 = _compute_atr(df, atr_n)
     rsi14 = _compute_rsi(close, rsi_n)
-    high_52w = df["High"].rolling(min(252, len(df)), min_periods=20).max()
+    high_52w = df["High"].rolling(252, min_periods=20).max()
     vol_ma5 = vol.rolling(5, min_periods=5).mean()
     vol_ma20 = vol.rolling(20, min_periods=20).mean()
 
@@ -777,7 +833,7 @@ def build_offense_defense_allocation(
             return {
                 "version": version,
                 "signal_date": signal_date,
-                "computed_at": dt.datetime.now().isoformat(timespec="seconds"),
+                "computed_at": _utc_now_iso(),
                 "last_rebalance_date": prev_rebal_str or signal_date,
                 "rebalance_action": "HOLD",
                 "rebalance_reason": f"HOLD_BIWEEKLY_WINDOW (持仓均健康，距下次常规换股 {rem} 天)",
@@ -896,7 +952,7 @@ def build_offense_defense_allocation(
     return {
         "version": version,
         "signal_date": signal_date,
-        "computed_at": dt.datetime.now().isoformat(timespec="seconds"),
+        "computed_at": _utc_now_iso(),
         "last_rebalance_date": last_rebal_date,
         "rebalance_action": rebalance_action,
         "rebalance_reason": rebalance_reason,
@@ -955,7 +1011,7 @@ def _append_scan_history(
     total_count: int,
 ) -> None:
     rec = {
-        "scanned_at": dt.datetime.now().isoformat(timespec="seconds"),
+        "scanned_at": _utc_now_iso(),
         "signal_date": signal_date,
         "preset": preset,
         "regime": regime,
@@ -1164,7 +1220,7 @@ def run_screener(
         "version": cfg["version"],
         "name": cfg["name"],
         "signal_date": signal_date,
-        "computed_at": dt.datetime.now().isoformat(timespec="seconds"),
+        "computed_at": _utc_now_iso(),
         "scan_mode": scan_mode,
         "funnel": funnel_meta,
         "preset": preset,

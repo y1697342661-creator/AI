@@ -73,6 +73,8 @@ def _eval_pool(pool_name: str, data: dict[str, pd.DataFrame], meta: dict[str, di
                 defense_slots=cand["defense_slots"],
                 catastrophic_stop_pct=cand["catastrophic_stop_pct"],
                 use_live_cadence=True,
+                rebalance_tol=0.02,
+                dd_halt=0.30,
             )
             # Selection objective strictly on training window: Calmar (penalize MaxDD < -35%)
             sc = m_tr["calmar"] - (2.0 if m_tr["max_dd_pct"] < -35.0 else 0.0)
@@ -92,6 +94,8 @@ def _eval_pool(pool_name: str, data: dict[str, pd.DataFrame], meta: dict[str, di
             defense_slots=best_cfg["defense_slots"],
             catastrophic_stop_pct=best_cfg["catastrophic_stop_pct"],
             use_live_cadence=True,
+            rebalance_tol=0.02,
+            dd_halt=0.30,
         )
         # Benchmark on exact same OOS dates
         t_start = pd.Timestamp(fold["test_start"])
@@ -154,7 +158,7 @@ def _eval_pool(pool_name: str, data: dict[str, pd.DataFrame], meta: dict[str, di
 
 def main() -> None:
     cfg = load_screener_config()
-    full_data = fetch_long_history(cfg)
+    full_data = fetch_long_history(cfg, offline_only=True)
     meta_a = {x["symbol"].upper(): x for x in cfg["universe"] if x["symbol"].upper() in full_data}
     meta_b = {s: m for s, m in meta_a.items() if s not in POOL_B_EXCLUDE}
     data_b = {s: full_data[s] for s in meta_b}

@@ -21,8 +21,19 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pandas as pd
+
+_NY_TZ = ZoneInfo("America/New_York")
+
+
+def _utc_now_iso() -> str:
+    return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+
+
+def _ny_today() -> dt.date:
+    return dt.datetime.now(_NY_TZ).date()
 
 _SRC = Path(__file__).resolve().parents[2]
 if str(_SRC) not in sys.path:
@@ -186,10 +197,10 @@ def save_alpaca_account_snapshot(
     snap["open_orders"] = open_orders if open_orders is not None else []
     ALPACA_SNAPSHOT_FILE.write_text(json.dumps(snap, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    today_str = dt.date.today().isoformat()
+    today_str = _ny_today().isoformat()
     row = {
         "date": today_str,
-        "synced_at": snap.get("synced_at", dt.datetime.now().isoformat(timespec="seconds")),
+        "synced_at": snap.get("synced_at", _utc_now_iso()),
         "equity": snap.get("equity", INITIAL_PAPER_EQUITY),
         "cash": snap.get("cash", INITIAL_PAPER_EQUITY),
         "invested_value": snap.get("invested_value", 0.0),
@@ -348,7 +359,7 @@ def apply_execution_risk_guard(
             "new buy orders halted pending manual review."
         )
         state["halted"] = True
-        state["halted_at"] = dt.datetime.now().isoformat(timespec="seconds")
+        state["halted_at"] = _utc_now_iso()
         state["halt_reason"] = halt_reason
 
     if halted:
@@ -392,7 +403,7 @@ def apply_execution_risk_guard(
             new_stops[sym] = {
                 "high_price": round(high_px, 3),
                 "stop_price": round(cand_stop, 3),
-                "updated_at": dt.datetime.now().isoformat(timespec="seconds"),
+                "updated_at": _utc_now_iso(),
             }
 
     state["trailing_stops"] = new_stops
@@ -429,7 +440,7 @@ def check_allocation_freshness(
     if sig_str:
         try:
             sig_d = dt.date.fromisoformat(sig_str)
-            ref_d = today or dt.date.today()
+            ref_d = today or _ny_today()
             age_days = (ref_d - sig_d).days
             if age_days > max_age_calendar_days:
                 return False, f"stale_signal_date({sig_str}, age={age_days}d > {max_age_calendar_days}d)"
@@ -813,7 +824,7 @@ def sync_screener_alpaca_paper(
                 elif not ok:
                     sell_submit_failed.append(f"{sym}:{status_txt}")
                 orders_executed.append({
-                    "recorded_at": dt.datetime.now().isoformat(timespec="seconds"),
+                    "recorded_at": _utc_now_iso(),
                     "paper_only": True,
                     "version": ver,
                     "symbol": sym,
@@ -898,7 +909,7 @@ def sync_screener_alpaca_paper(
                         if ok and eff_usd > 0 and mode != "idempotent_reused":
                             cash = max(0.0, cash - eff_usd)
                         orders_executed.append({
-                            "recorded_at": dt.datetime.now().isoformat(timespec="seconds"),
+                            "recorded_at": _utc_now_iso(),
                             "paper_only": True,
                             "version": ver,
                             "symbol": sym,
@@ -918,7 +929,7 @@ def sync_screener_alpaca_paper(
         df_combined = pd.concat([df_ord, pd.DataFrame(orders_executed)], ignore_index=True)
         # Auto-archive older calendar years when active ledger exceeds 2,000 rows (keeps active CSV tiny & fast)
         if len(df_combined) > 2000 and "recorded_at" in df_combined.columns:
-            cur_year = str(dt.date.today().year)
+            cur_year = str(_ny_today().year)
             years = df_combined["recorded_at"].astype(str).str.slice(0, 4)
             old_mask = years != cur_year
             if old_mask.any():

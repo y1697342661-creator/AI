@@ -2,11 +2,7 @@
 name: US Stocks Daily Offense-Defense Screener
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/us_screener_daily.yml"
-      - "configs/screener_v1.0.0.json"
+  # NEVER trigger on git push (prevents midday config/workflow edits from running during US market hours).
   schedule:
     # Off-peak redundant waves: Beijing Tue-Sat 06:17 & 06:47 (UTC Mon-Fri 22:17 & 22:47)
     - cron: "17 22 * * 1-5"

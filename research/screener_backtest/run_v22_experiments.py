@@ -62,6 +62,8 @@ def run_exp(
     catastrophic_stop_pct: float | None = None,
     use_live_cadence: bool = False,
     cadence_days: int = 14,
+    rebalance_tol: float = 0.0,
+    dd_halt: float | None = None,
 ) -> dict[str, Any]:
     dates = panel["dates"]
     start_idx = int(dates.searchsorted(pd.Timestamp(start_date)))
@@ -82,6 +84,7 @@ def run_exp(
     regime_switches = 0
     prev_reg = ""
     last_rebal_ts: pd.Timestamp | None = None
+    halted = False
     _SEV = {"BULL": 0, "NEUTRAL": 1, "BEAR": 2}
 
     for i in range(start_idx, end_idx):
@@ -95,7 +98,12 @@ def run_exp(
                 px = panel["open"][sym].iat[i]
                 if pd.isna(px) or px <= 0:
                     continue
-                dv = po * pending_tw.get(sym, 0.0) - shares.get(sym, 0.0) * px
+                tw_s = pending_tw.get(sym, 0.0)
+                cw_s = (shares.get(sym, 0.0) * px) / max(po, 1e-6)
+                is_full_exit = (tw_s == 0.0)
+                if not is_full_exit and rebalance_tol > 0.0 and (cw_s - tw_s) < rebalance_tol:
+                    continue
+                dv = po * tw_s - shares.get(sym, 0.0) * px
                 if dv < -10.0:
                     sh_s = min(shares.get(sym, 0.0), -dv / px)
                     cash += sh_s * px * (1.0 - cost_rate)
@@ -106,22 +114,27 @@ def run_exp(
                         shares.pop(sym, None)
                         high_px.pop(sym, None)
                         stop_px.pop(sym, None)
-            for sym in list(set(shares) | set(pending_tw)):
-                px = panel["open"][sym].iat[i]
-                if pd.isna(px) or px <= 0:
-                    continue
-                dv = po * pending_tw.get(sym, 0.0) - shares.get(sym, 0.0) * px
-                if dv > 10.0:
-                    sp = min(dv, cash / (1.0 + cost_rate))
-                    if sp > 10.0:
-                        cash -= sp * (1.0 + cost_rate)
-                        if sym not in shares:
-                            high_px[sym] = px
-                            atr_v = atr_df[sym].iat[i - 1] if pd.notna(atr_df[sym].iat[i - 1]) else px * 0.03
-                            stop_px[sym] = px - (trail_atr_mult or 2.5) * atr_v
-                        shares[sym] = shares.get(sym, 0.0) + sp / px
-                        turnover += sp / max(po, 1e-6)
-                        trades += 1
+            if not halted:
+                for sym in list(set(shares) | set(pending_tw)):
+                    px = panel["open"][sym].iat[i]
+                    if pd.isna(px) or px <= 0:
+                        continue
+                    tw_s = pending_tw.get(sym, 0.0)
+                    cw_s = (shares.get(sym, 0.0) * px) / max(po, 1e-6)
+                    if rebalance_tol > 0.0 and (tw_s - cw_s) < rebalance_tol:
+                        continue
+                    dv = po * tw_s - shares.get(sym, 0.0) * px
+                    if dv > 10.0:
+                        sp = min(dv, cash / (1.0 + cost_rate))
+                        if sp > 10.0:
+                            cash -= sp * (1.0 + cost_rate)
+                            if sym not in shares:
+                                high_px[sym] = px
+                                atr_v = atr_df[sym].iat[i - 1] if pd.notna(atr_df[sym].iat[i - 1]) else px * 0.03
+                                stop_px[sym] = px - (trail_atr_mult or 2.5) * atr_v
+                            shares[sym] = shares.get(sym, 0.0) + sp / px
+                            turnover += sp / max(po, 1e-6)
+                            trades += 1
             pending_tw = None
 
         # 2. Mark-to-market at Close + check daily trailing ATR stop if enabled
@@ -146,6 +159,8 @@ def run_exp(
 
         peak_nav = max(peak_nav, nav)
         cur_dd = 1.0 - nav / peak_nav
+        if dd_halt is not None and cur_dd >= dd_halt:
+            halted = True
         nav_s.append((dates[i], nav))
 
         # Update SPY/QQQ regime with optional hysteresis band
@@ -188,6 +203,11 @@ def run_exp(
             is_rebal_day = (last_rebal_ts is None) or (days_elapsed >= cadence_days) or reg_downgraded or ma200_broken
             if is_rebal_day:
                 last_rebal_ts = dates[i]
+            elif prev_reg != cur_reg_d:
+                # Match production engine.py HOLD behavior: daily regime is persisted even on HOLD days
+                if prev_reg:
+                    regime_switches += 1
+                prev_reg = cur_reg_d
         else:
             is_rebal_day = ((i - start_idx) % 10 == 0)
 
@@ -278,13 +298,14 @@ def run_exp(
     m = _calc_metrics(nav_series, trades=trades, turnover=turnover)
     m["regime_switches"] = regime_switches
     m["stop_hits"] = stop_hits
+    m["halted_triggered"] = halted
     m["rolling_12m"] = _calc_rolling_12m(nav_series)
     return m
 
 
 def main() -> None:
     cfg = load_screener_config()
-    data = fetch_long_history(cfg)
+    data = fetch_long_history(cfg, offline_only=True)
     panel = precompute_panel(data)
     cal = panel["dates"]
     atr_df = pd.DataFrame({s: _compute_atr(df, 14).reindex(cal) for s, df in data.items()})
@@ -300,7 +321,7 @@ def main() -> None:
         ("ExpC_TrailStop_3.0ATR",          dict(cost_rate=0.0015, regime_band=0.0,   defense_slots=2, trail_atr_mult=3.0)),
         ("Combined_v2.2.0 (ExpA+ExpB)",    dict(cost_rate=0.0015, regime_band=0.015, defense_slots=3, trail_atr_mult=None)),
         ("Combined_v2.2.0 + Stop18%",      dict(cost_rate=0.0015, regime_band=0.015, defense_slots=3, catastrophic_stop_pct=0.18)),
-        ("LiveAligned_v2.2.0 + Stop18%",   dict(cost_rate=0.0015, regime_band=0.015, defense_slots=3, catastrophic_stop_pct=0.18, use_live_cadence=True)),
+        ("LiveAligned_v2.2.0 + Stop18%",   dict(cost_rate=0.0015, regime_band=0.015, defense_slots=3, catastrophic_stop_pct=0.18, use_live_cadence=True, rebalance_tol=0.02, dd_halt=0.30)),
     ]
 
     out: dict[str, Any] = {}

@@ -36,15 +36,20 @@ from mu_quant.screener.engine import (
 OUT_DIR = Path(__file__).resolve().parent
 
 
-def fetch_long_history(cfg: dict[str, Any], beg: str = "20200101") -> dict[str, pd.DataFrame]:
-    """Ensure all 44 core assets have history back to 2020-01-01 where available."""
+def fetch_long_history(
+    cfg: dict[str, Any],
+    beg: str = "20200101",
+    *,
+    offline_only: bool = False,
+) -> dict[str, pd.DataFrame]:
+    """Load all 44 core assets; when offline_only=True, strictly read frozen local CSVs without mutating disk."""
     out: dict[str, pd.DataFrame] = {}
 
     def _one(item: dict[str, Any]) -> tuple[str, pd.DataFrame]:
         sym = item["symbol"].upper()
         p = SCREENER_RAW_DIR / f"{sym}.csv"
         df = pd.read_csv(p, parse_dates=["Date"]).set_index("Date").sort_index() if p.exists() else pd.DataFrame()
-        if df.empty or df.index[0] > pd.Timestamp("2020-06-01"):
+        if not offline_only and (df.empty or df.index[0] > pd.Timestamp("2020-06-01")):
             try:
                 fresh = _fetch_eastmoney_kline(item["eastmoney_secid"], beg=beg, timeout=15)
                 if not fresh.empty and len(fresh) >= len(df):
