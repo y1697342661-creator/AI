@@ -1,31 +1,12 @@
-# Daily US Stock Offense+Defense Full-Market Funnel Screener & Dynamic Allocation (Cloud Auto-Scan, Zero Auto-Order)
-name: US Stocks Daily Offense-Defense Screener
+# Daily Three-Strategy Forward Shadow Paper Trading Arena (Cloud Auto-Accounting, Zero Broker Calls)
+name: US Stocks 3-Strategy Shadow Arena Daily
 
 on:
-  # NEVER trigger on git push (prevents midday config/workflow edits from running during US market hours).
   schedule:
-    # Off-peak redundant waves: Beijing Tue-Sat 06:17 & 06:47 (UTC Mon-Fri 22:17 & 22:47)
+    # Off-peak redundant waves after US close: UTC Mon-Fri 22:17 & 22:47
     - cron: "17 22 * * 1-5"
     - cron: "47 22 * * 1-5"
   workflow_dispatch:
-    inputs:
-      scan_mode:
-        description: "Scan mode (full_market = 2-stage US market funnel / curated = 48-asset core pool)"
-        type: choice
-        default: "full_market"
-        options:
-          - full_market
-          - curated
-      preset:
-        description: "Report preset"
-        type: choice
-        default: "core_momentum"
-        options:
-          - core_momentum
-          - defense_shield
-          - breakout_52w
-          - market_discovery
-          - all
 
 permissions:
   contents: write
@@ -35,7 +16,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  run-us-screener:
+  run-shadow-arena:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -52,24 +33,21 @@ jobs:
       - name: Install minimal dependencies
         run: pip install -r requirements-mu.txt
 
-      - name: Run US Stock Offense+Defense Full-Market Screener & Dynamic Allocation
+      - name: Refresh US Daily Bars & Step 3-Strategy Virtual Shadow Arena
         env:
           PYTHONPATH: src
-          INPUT_SCAN_MODE: ${{ inputs.scan_mode || 'full_market' }}
-          INPUT_PRESET: ${{ inputs.preset || 'core_momentum' }}
         run: |
-          python src/mu_quant/screener/runner.py --scan-mode "$INPUT_SCAN_MODE" --preset "$INPUT_PRESET" --refresh --write-report --top 15
-          python src/mu_quant/screener/shadow_arena.py --step
+          python src/mu_quant/screener/shadow_arena.py --step --refresh
 
-      - name: Commit updated Screener data, daily report, shadow arena & allocation
+      - name: Commit updated market bars & 3-strategy arena ledger
         run: |
-          git config user.name "us-screener-bot"
-          git config user.email "us-screener-bot@users.noreply.github.com"
-          git add data/screener/ data/arena/
+          git config user.name "us-arena-bot"
+          git config user.email "us-arena-bot@users.noreply.github.com"
+          git add data/arena/ data/screener/raw/
           if ! git diff --cached --quiet; then
-            git commit -m "chore(screener): daily full-market offense-defense scan & allocation [skip ci]"
+            git commit -m "chore(arena): daily 3-strategy shadow paper trading update [skip ci]"
             git pull --rebase origin main
             git push origin main
           else
-            echo "No screener data/report changes to commit."
+            echo "No arena or market bar changes to commit."
           fi

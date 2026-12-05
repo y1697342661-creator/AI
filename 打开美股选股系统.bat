@@ -19,4 +19,4 @@ start "US_Stock_Screener_8501" /MIN "%PY_EXE%" "%~dp0src\mu_quant\dashboard\serv
 
 echo [3/3] 等待服务就绪并打开网页...
 timeout /t 2 /nobreak >nul
-start "" "http://127.0.0.1:8501/screener"
+start "" "http://127.0.0.1:8501/arena"
