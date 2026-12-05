@@ -5,91 +5,239 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>三策略虚拟赛马对比 · 美股量化前瞻模拟盘</title>
   <style>
-    :root { --bg:#0b1020; --panel:#11192e; --border:#1f2c4d; --text:#e5ecff; --muted:#8ea2cc; --up:#22c55e; --dn:#ef4444; --blue:#3b82f6; --amb:#f59e0b; --purp:#a855f7; }
+    :root { --bg:#0b1020; --panel:#11192e; --panel2:#0d1527; --border:#1f2c4d; --text:#e5ecff; --muted:#8ea2cc; --up:#22c55e; --dn:#ef4444; --blue:#3b82f6; --amb:#f59e0b; --purp:#a855f7; --teal:#14b8a6; }
     * { box-sizing:border-box; }
     html, body { margin:0; background:var(--bg); color:var(--text); font-family:"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; overflow-x:hidden; }
     header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding:14px 22px; background:#0f172a; border-bottom:1px solid var(--border); }
-    .brand { display:flex; align-items:center; gap:10px; font-weight:700; font-size:16px; }
+    .brand { display:flex; align-items:center; gap:10px; font-weight:700; font-size:16px; flex-wrap:wrap; }
     .badge { font-size:11px; padding:3px 9px; border-radius:999px; background:#1e293b; color:#93c5fd; border:1px solid #334155; }
     .nav { display:flex; gap:8px; flex-wrap:wrap; }
     .btn { text-decoration:none; color:#fff; background:#1e293b; border:1px solid var(--border); padding:7px 13px; border-radius:8px; font-size:13px; cursor:pointer; }
     .btn:hover { background:#273552; }
     .btn.primary { background:#2563eb; border-color:#3b82f6; }
-    main { max-width:1420px; margin:0 auto; padding:18px 20px 36px; display:grid; gap:16px; }
+    main { max-width:1440px; margin:0 auto; padding:16px 20px 40px; display:grid; grid-template-columns:minmax(0,1fr); gap:16px; }
     .grid-3 { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:14px; }
-    @media (max-width:1024px) { .grid-3 { grid-template-columns:1fr; } }
-    .card { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:16px; min-width:0; }
-    .card h3 { margin:0 0 10px; font-size:15px; display:flex; justify-content:space-between; align-items:center; gap:8px; }
+    .grid-2 { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:14px; }
+    @media (max-width:1050px) { .grid-3, .grid-2 { grid-template-columns:1fr; } }
+    .card { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:16px; min-width:0; overflow:hidden; }
+    .card.clickable { cursor:pointer; transition:transform .12s ease, border-color .15s ease, box-shadow .15s ease; }
+    .card.clickable:hover { transform:translateY(-2px); border-color:#4b6cb7; box-shadow:0 8px 24px rgba(0,0,0,.35); }
+    .card.active-card { border-color:#60a5fa; box-shadow:0 0 0 2px rgba(96,165,250,.35); background:#131f3a; }
+    .card h3 { margin:0 0 10px; font-size:15px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
     .sub { font-size:12px; color:var(--muted); }
-    .kpi { font-size:26px; font-weight:800; margin:6px 0 4px; }
-    .up { color:var(--up); } .dn { color:var(--dn); }
-    .meta-row { display:flex; justify-content:space-between; font-size:12px; color:var(--muted); margin-top:6px; padding-top:6px; border-top:1px dashed #243356; }
+    .kpi { font-size:25px; font-weight:800; margin:6px 0 4px; }
+    .up { color:var(--up); } .dn { color:var(--dn); } .amb { color:var(--amb); }
+    .meta-row { display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px; font-size:12px; color:var(--muted); margin-top:6px; padding-top:6px; border-top:1px dashed #243356; }
     .pos-list { margin-top:10px; display:grid; gap:6px; }
-    .pos-item { display:flex; justify-content:space-between; align-items:center; font-size:12px; padding:6px 8px; background:#0d1527; border:1px solid #1d2a4a; border-radius:8px; }
-    .pill { font-size:11px; padding:2px 7px; border-radius:6px; background:#1e293b; color:#cbd5e1; }
+    .pos-item { display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:12px; padding:7px 10px; background:var(--panel2); border:1px solid #1d2a4a; border-radius:8px; cursor:pointer; }
+    .pos-item:hover { border-color:#3b82f6; }
+    .pill { font-size:11px; padding:2px 8px; border-radius:999px; background:#1e293b; color:#cbd5e1; border:1px solid #2b3c63; }
+    .pill.on { background:#1d4ed8; color:#fff; border-color:#3b82f6; }
+    .tab-bar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+    .tab-btn { background:#11192e; color:#cbd5e1; border:1px solid var(--border); padding:8px 14px; border-radius:9px; font-size:13px; font-weight:600; cursor:pointer; }
+    .tab-btn:hover { background:#1c2947; }
+    .tab-btn.active { background:#2563eb; color:#fff; border-color:#60a5fa; }
     .legend { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; margin-bottom:10px; }
     .dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:5px; }
     .table-wrap { width:100%; overflow-x:auto; }
     table { width:100%; border-collapse:collapse; font-size:12px; }
-    th, td { text-align:left; padding:8px 10px; border-bottom:1px solid #1c2845; white-space:nowrap; }
-    th { color:var(--muted); font-weight:600; background:#0e1629; }
-    .chart-box { width:100%; height:260px; background:#0c1324; border:1px solid #1d2a4a; border-radius:10px; padding:8px; }
+    th, td { text-align:left; padding:8px 9px; border-bottom:1px solid #1c2845; white-space:nowrap; }
+    th { color:var(--muted); font-weight:600; background:#0e1629; cursor:pointer; user-select:none; }
+    th:hover { color:#fff; }
+    tbody tr { cursor:pointer; }
+    tbody tr:hover { background:#172340; }
+    tbody tr.selected-row { background:#1b2c52; }
+    .chart-box { width:100%; height:245px; background:#0c1324; border:1px solid #1d2a4a; border-radius:10px; padding:8px; }
+    .bar-seg { display:flex; height:12px; border-radius:999px; overflow:hidden; background:#1e293b; margin:8px 0; }
+    .toolbar { display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:10px; }
+    .pill-group { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+    input[type="text"] { background:#0c1324; color:var(--text); border:1px solid var(--border); border-radius:8px; padding:6px 10px; font-size:12px; outline:none; }
+    input[type="text"]:focus { border-color:#3b82f6; }
+    .factor-bar { display:grid; grid-template-columns:110px 1fr 44px; align-items:center; gap:8px; font-size:12px; margin:5px 0; }
+    .ftrack { height:8px; background:#1c2845; border-radius:999px; overflow:hidden; }
+    .ffill { height:100%; background:#3b82f6; border-radius:999px; }
+    .tag { display:inline-block; font-size:10px; padding:1px 6px; border-radius:5px; margin-right:4px; }
+    .tag-off { background:#451a03; color:#fdba74; border:1px solid #9a3412; }
+    .tag-def { background:#082f49; color:#7dd3fc; border:1px solid #0369a1; }
+    .tag-qqq { background:#3b0764; color:#e9d5ff; border:1px solid #7e22ce; }
+    .tag-sel { background:#14532d; color:#86efac; border:1px solid #15803d; }
+    .hidden { display:none !important; }
   </style>
 </head>
 <body>
   <header>
     <div class="brand">
       <span>🏁 三策略虚拟模拟盘赛马场</span>
-      <span class="badge">纯虚拟前瞻记账 · 不碰券商接口 · 各$100,000本金 · 15bp滑点</span>
+      <span class="badge">纯虚拟前瞻记账 · 不碰券商接口 · 各 $100,000 本金 · 15bp 滑点</span>
     </div>
     <div class="nav">
-      <button class="btn primary" onclick="loadArena()">🔄 刷新数据</button>
+      <button class="btn primary" onclick="refreshAll()">🔄 刷新数据</button>
       <a class="btn" href="/screener">🔍 返回选股看板</a>
       <a class="btn" href="/trading">📈 Alpaca 模拟盘</a>
     </div>
   </header>
 
   <main>
-    <div class="card" style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; align-items:center;">
+    <!-- Top Summary Strip + Mode Tabs -->
+    <div class="card" style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:12px; align-items:center;">
       <div>
-        <div style="font-weight:700; font-size:14px;">严格零未来函数 · 每日美股收盘出信号 → 次日开盘价真实撮合（扣双边 0.15% 滑点）</div>
-        <div class="sub" id="statusLine">正在加载三策略账本...</div>
+        <div class="tab-bar" id="modeTabs">
+          <button class="tab-btn active" data-view="overview" onclick="switchView('overview')">🏁 三策略总览对比</button>
+          <button class="tab-btn" data-view="v22_biweekly" onclick="switchView('v22_biweekly')">🔵 现役 v2.2.0 详情</button>
+          <button class="tab-btn" data-view="route2_monthly_mdv" onclick="switchView('route2_monthly_mdv')">🟢 路线 2 (月度+MaxDV) 详情</button>
+          <button class="tab-btn" data-view="route1b_core_sat" onclick="switchView('route1b_core_sat')">🟣 路线 1B (核心QQQ+卫星) 详情</button>
+        </div>
+        <div class="sub" id="statusLine" style="margin-top:6px;">正在加载三策略账本...</div>
       </div>
       <div class="sub" id="benchLine">-</div>
     </div>
 
+    <!-- Always-visible Clickable 3 Strategy Cards -->
     <div class="grid-3" id="cardsGrid"></div>
 
-    <div class="card">
-      <h3>
-        <span>📊 五线净值走势对比（3策略 vs SPY vs QQQ）</span>
-        <span class="sub">起始本金 $100,000 · 每日收盘更新</span>
-      </h3>
-      <div class="legend">
-        <span><i class="dot" style="background:#3b82f6"></i>现役 v2.2.0 (双周)</span>
-        <span><i class="dot" style="background:#22c55e"></i>路线 2 (月度 + MaxDVol)</span>
-        <span><i class="dot" style="background:#a855f7"></i>路线 1B (50%QQQ + 卫星月度)</span>
-        <span><i class="dot" style="background:#94a3b8"></i>SPY 基准</span>
-        <span><i class="dot" style="background:#f59e0b"></i>QQQ 基准</span>
+    <!-- VIEW 1: OVERVIEW ARENA -->
+    <div id="overviewSection" style="display:grid; gap:16px;">
+      <div class="card">
+        <h3>
+          <span>📊 五线净值走势对比（3策略 vs SPY vs QQQ）</span>
+          <span class="sub">点击上方任意策略卡片，即可打开它的完整专属选股 & 持仓工作台</span>
+        </h3>
+        <div class="legend">
+          <span><i class="dot" style="background:#3b82f6"></i>现役 v2.2.0 (双周)</span>
+          <span><i class="dot" style="background:#22c55e"></i>路线 2 (月度 + MaxDVol)</span>
+          <span><i class="dot" style="background:#a855f7"></i>路线 1B (50%QQQ + 卫星月度)</span>
+          <span><i class="dot" style="background:#94a3b8"></i>SPY 基准</span>
+          <span><i class="dot" style="background:#f59e0b"></i>QQQ 基准</span>
+        </div>
+        <div class="chart-box" id="chartBox"></div>
       </div>
-      <div class="chart-box" id="chartBox"></div>
+
+      <div class="card">
+        <h3>
+          <span>🧾 三策略全部虚拟成交流水（按 T+1 真实开盘价成交）</span>
+          <span class="sub" id="tradesCount">0 笔</span>
+        </h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>成交日期</th><th>策略</th><th>代码</th><th>方向</th>
+                <th>开盘成交价</th><th>股数</th><th>成交金额</th><th>滑点成本</th><th>触发原因</th>
+              </tr>
+            </thead>
+            <tbody id="tradesBody"></tbody>
+          </table>
+        </div>
+      </div>
     </div>
 
-    <div class="card">
-      <h3>
-        <span>🧾 三策略虚拟成交流水（按 T+1 真实开盘价成交）</span>
-        <span class="sub" id="tradesCount">0 笔</span>
-      </h3>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>成交日期</th><th>策略</th><th>代码</th><th>方向</th>
-              <th>开盘成交价</th><th>股数</th><th>成交金额</th><th>滑点成本</th><th>触发原因</th>
-            </tr>
-          </thead>
-          <tbody id="tradesBody"></tbody>
-        </table>
+    <!-- VIEW 2: SINGLE STRATEGY RICH WORKBENCH -->
+    <div id="detailSection" class="hidden" style="display:grid; gap:16px;">
+      <!-- Strategy Regime & Portfolio Plan (like /screener top cards) -->
+      <div class="grid-2">
+        <div class="card" id="detRuleCard">
+          <h3>
+            <span id="detTitle">-</span>
+            <span class="pill on" id="detRegimeBadge">-</span>
+          </h3>
+          <div class="sub" id="detDesc">-</div>
+          <div class="bar-seg" id="detBudgetBar"></div>
+          <div class="meta-row" id="detBudgetMeta"></div>
+          <div class="meta-row" id="detRuleMeta"></div>
+        </div>
+
+        <div class="card">
+          <h3>
+            <span>🎯 本策略目标组合 / 当前持仓（点击标的查看 60 日走势）</span>
+            <span class="sub" id="detCountdown">-</span>
+          </h3>
+          <div id="detPositionsList" class="pos-list"></div>
+        </div>
+      </div>
+
+      <!-- Strategy-specific 3-line Equity Curve -->
+      <div class="card">
+        <h3>
+          <span id="detChartTitle">📈 本策略 vs SPY / QQQ 收益走势</span>
+          <span class="sub" id="detAccountSummary">-</span>
+        </h3>
+        <div class="chart-box" id="detChartBox"></div>
+      </div>
+
+      <!-- Stock Detail Drawer (60D Sparkline + Factor Breakdown, opens on row click) -->
+      <div class="card hidden" id="stockInspectCard" style="border-color:#3b82f6;">
+        <h3>
+          <span id="inspectTitle">-</span>
+          <button class="btn" style="padding:3px 10px;font-size:12px;" onclick="closeInspect()">✕ 收起</button>
+        </h3>
+        <div class="grid-2">
+          <div>
+            <div class="sub" style="margin-bottom:6px;">最近 60 个交易日走势（蓝=收盘价 · 黄=MA20 · 紫=MA50）</div>
+            <div class="chart-box" style="height:200px;" id="sparkBox"></div>
+          </div>
+          <div>
+            <div class="sub" style="margin-bottom:6px;" id="inspectSub">-</div>
+            <div id="factorBars"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Strategy-Specific 44-Stock Full Factor Ranking Table -->
+      <div class="card">
+        <h3>
+          <span id="detTableTitle">📋 本策略专属多因子选股打分榜（点击任意行看 60 日走势与因子拆解）</span>
+          <span class="sub" id="detTableCount">-</span>
+        </h3>
+        <div class="toolbar">
+          <div class="pill-group" id="detFilterPills">
+            <button class="pill on" data-f="all" onclick="setDetFilter('all')">👀 全部标的</button>
+            <button class="pill" data-f="selected" onclick="setDetFilter('selected')">⭐ 已入选/待买</button>
+            <button class="pill" data-f="offense" onclick="setDetFilter('offense')">🔥 进攻池</button>
+            <button class="pill" data-f="defense" onclick="setDetFilter('defense')">🛡️ 防守池</button>
+            <button class="pill" data-f="above200" onclick="setDetFilter('above200')">✅ 站上MA200</button>
+          </div>
+          <input id="detSearchInput" type="text" placeholder="搜索代码 / 赛道 (如 NVDA, COST)..." oninput="renderDetailTable()" style="width:220px;" />
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th onclick="sortDet('rank')">#</th>
+                <th onclick="sortDet('symbol')">代码 / 赛道</th>
+                <th onclick="sortDet('score')">本策略综合分</th>
+                <th onclick="sortDet('target_weight')">目标权重</th>
+                <th onclick="sortDet('close')">收盘价</th>
+                <th onclick="sortDet('mom20')">20日动量</th>
+                <th onclick="sortDet('mom60')">60日动量</th>
+                <th onclick="sortDet('rs60')">超额RS60</th>
+                <th onclick="sortDet('dvol21')">DVol21</th>
+                <th onclick="sortDet('dvol60')">DVol60</th>
+                <th onclick="sortDet('eff_dvol')">生效波动率</th>
+                <th onclick="sortDet('dvol_cap')">限仓系数</th>
+                <th onclick="sortDet('stop18_px')">-18%止损线</th>
+              </tr>
+            </thead>
+            <tbody id="detTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Strategy-Specific Trades Ledger -->
+      <div class="card">
+        <h3>
+          <span>🧾 本策略专属虚拟成交流水</span>
+          <span class="sub" id="detTradesCount">0 笔</span>
+        </h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>成交日期</th><th>代码</th><th>方向</th><th>开盘成交价</th><th>股数</th><th>成交金额</th><th>滑点成本</th><th>触发原因</th>
+              </tr>
+            </thead>
+            <tbody id="detTradesBody"></tbody>
+          </table>
+        </div>
       </div>
     </div>
   </main>
@@ -108,19 +256,34 @@
       route1b_core_sat: '路线1B·核心卫星',
     };
 
-    function fmtUsd(v) { return '$' + Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
-    function fmtPct(v) { const n = Number(v || 0); return (n > 0 ? '+' : '') + n.toFixed(2) + '%'; }
+    let CURRENT_VIEW = 'overview';
+    let ARENA_DATA = null;
+    let DETAIL_DATA = null;
+    let DET_FILTER = 'all';
+    let DET_SORT_KEY = 'rank';
+    let DET_SORT_ASC = true;
+    let INSPECT_SYM = null;
 
-    function renderChart(curve) {
-      const box = document.getElementById('chartBox');
-      if (!curve || curve.length === 0) {
+    function fmtUsd(v) { return '$' + Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+    function fmtPct(v, mult100 = false) {
+      if (v === null || v === undefined || Number.isNaN(Number(v))) return '-';
+      const n = mult100 ? Number(v) * 100 : Number(v);
+      return (n > 0 ? '+' : '') + n.toFixed(1) + '%';
+    }
+    function fmtPctPlain(v) {
+      if (v === null || v === undefined || Number.isNaN(Number(v))) return '-';
+      return (Number(v) * 100).toFixed(1) + '%';
+    }
+
+    function renderMultiLineChart(boxId, curve, seriesSpec) {
+      const box = document.getElementById(boxId);
+      if (!curve || !curve.length) {
         box.innerHTML = '<div class="sub" style="padding:90px 0;text-align:center;">暂无净值曲线数据</div>';
         return;
       }
-      const W = 1280, H = 240, padL = 62, padR = 20, padT = 16, padB = 28;
-      const keys = ['v22_biweekly', 'route2_monthly_mdv', 'route1b_core_sat', 'SPY', 'QQQ'];
+      const W = 1280, H = 225, padL = 62, padR = 20, padT = 14, padB = 26;
       let vals = [];
-      curve.forEach(r => keys.forEach(k => { if (r[k] != null) vals.push(Number(r[k])); }));
+      curve.forEach(r => seriesSpec.forEach(sp => { if (r[sp.key] != null) vals.push(Number(r[sp.key])); }));
       let minV = Math.min(...vals, 99500), maxV = Math.max(...vals, 100500);
       if (maxV - minV < 500) { minV -= 300; maxV += 300; }
 
@@ -128,26 +291,89 @@
       const yOf = v => padT + (1 - (v - minV) / (maxV - minV)) * (H - padT - padB);
 
       let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="100%">`;
-      // Grid lines
       for (let g = 0; g <= 4; g++) {
         const gv = minV + (g / 4) * (maxV - minV);
         const gy = yOf(gv);
         svg += `<line x1="${padL}" y1="${gy}" x2="${W - padR}" y2="${gy}" stroke="#1c2947" stroke-width="1"/>`;
-        svg += `<text x="${padL - 8}" y="${gy + 4}" fill="#8ea2cc" font-size="11" text-anchor="end">$${Math.round(gv/1000)}k</text>`;
+        svg += `<text x="${padL - 8}" y="${gy + 4}" fill="#8ea2cc" font-size="11" text-anchor="end">$${(gv/1000).toFixed(1)}k</text>`;
       }
-      keys.forEach(k => {
-        const pts = curve.map((r, i) => `${xOf(i).toFixed(1)},${yOf(Number(r[k] || 100000)).toFixed(1)}`).join(' ');
-        const dash = (k === 'SPY' || k === 'QQQ') ? 'stroke-dasharray="5,4"' : '';
+      seriesSpec.forEach(sp => {
+        const pts = curve.map((r, i) => `${xOf(i).toFixed(1)},${yOf(Number(r[sp.key] || 100000)).toFixed(1)}`).join(' ');
+        const dash = sp.dashed ? 'stroke-dasharray="5,4"' : '';
         if (curve.length === 1) {
-          svg += `<circle cx="${xOf(0)}" cy="${yOf(Number(curve[0][k]))}" r="5" fill="${COLORS[k]}"/>`;
+          svg += `<circle cx="${xOf(0)}" cy="${yOf(Number(curve[0][sp.key]))}" r="5" fill="${sp.color}"/>`;
         } else {
-          svg += `<polyline fill="none" stroke="${COLORS[k]}" stroke-width="${k.startsWith('route') || k.startsWith('v22') ? 2.5 : 1.6}" ${dash} points="${pts}"/>`;
+          svg += `<polyline fill="none" stroke="${sp.color}" stroke-width="${sp.width || 2.2}" ${dash} points="${pts}"/>`;
         }
       });
       svg += `<text x="${padL}" y="${H - 6}" fill="#8ea2cc" font-size="11">${curve[0].date}</text>`;
       svg += `<text x="${W - padR}" y="${H - 6}" fill="#8ea2cc" font-size="11" text-anchor="end">${curve[curve.length - 1].date}</text>`;
       svg += '</svg>';
       box.innerHTML = svg;
+    }
+
+    function renderSparkline(sp) {
+      const box = document.getElementById('sparkBox');
+      if (!sp || !sp.close || !sp.close.length) {
+        box.innerHTML = '<div class="sub" style="padding:70px 0;text-align:center;">暂无走势数据</div>';
+        return;
+      }
+      const W = 620, H = 180, padL = 50, padR = 14, padT = 12, padB = 22;
+      const allV = [...sp.close, ...(sp.ma20 || []), ...(sp.ma50 || [])].filter(x => x != null);
+      const minV = Math.min(...allV) * 0.985, maxV = Math.max(...allV) * 1.015;
+      const n = sp.close.length;
+      const xOf = i => padL + (i / Math.max(1, n - 1)) * (W - padL - padR);
+      const yOf = v => padT + (1 - (v - minV) / Math.max(1e-6, maxV - minV)) * (H - padT - padB);
+
+      let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="100%">`;
+      for (let g = 0; g <= 3; g++) {
+        const gv = minV + (g / 3) * (maxV - minV);
+        const gy = yOf(gv);
+        svg += `<line x1="${padL}" y1="${gy}" x2="${W - padR}" y2="${gy}" stroke="#1c2947" stroke-width="1"/>`;
+        svg += `<text x="${padL - 6}" y="${gy + 4}" fill="#8ea2cc" font-size="10" text-anchor="end">$${gv.toFixed(1)}</text>`;
+      }
+      const linePath = (arr, color, w) => {
+        const pts = [];
+        arr.forEach((v, i) => { if (v != null) pts.push(`${xOf(i).toFixed(1)},${yOf(v).toFixed(1)}`); });
+        return pts.length > 1 ? `<polyline fill="none" stroke="${color}" stroke-width="${w}" points="${pts.join(' ')}"/>` : '';
+      };
+      svg += linePath(sp.ma50 || [], '#a855f7', 1.4);
+      svg += linePath(sp.ma20 || [], '#f59e0b', 1.5);
+      svg += linePath(sp.close, '#38bdf8', 2.2);
+      svg += `<text x="${padL}" y="${H - 5}" fill="#8ea2cc" font-size="10">${sp.dates[0]}</text>`;
+      svg += `<text x="${W - padR}" y="${H - 5}" fill="#8ea2cc" font-size="10" text-anchor="end">${sp.dates[n - 1]}</text>`;
+      svg += '</svg>';
+      box.innerHTML = svg;
+    }
+
+    function renderTopCards() {
+      const d = ARENA_DATA;
+      if (!d) return;
+      const grid = document.getElementById('cardsGrid');
+      grid.innerHTML = d.strategies.map(s => {
+        const c = COLORS[s.strategy_id] || '#3b82f6';
+        const retCls = s.total_return_pct >= 0 ? 'up' : 'dn';
+        const isAct = (CURRENT_VIEW === s.strategy_id);
+        const pendHtml = s.pending_tw
+          ? `<div class="sub" style="margin-top:6px;color:#fbbf24;">⏳ 待买：${Object.entries(s.pending_tw).map(([k,v]) => `${k} ${(v*100).toFixed(1)}%`).join(' · ')}</div>`
+          : '';
+        return `
+          <div class="card clickable ${isAct ? 'active-card' : ''}" style="border-top:3px solid ${c}" onclick="switchView('${s.strategy_id}')">
+            <h3><span>${s.name}</span><span class="pill">${s.regime || '-'}</span></h3>
+            <div class="sub">${s.desc}</div>
+            <div class="kpi ${retCls}">${fmtUsd(s.equity)} <span style="font-size:15px;">(${s.total_return_pct >= 0 ? '+' : ''}${s.total_return_pct.toFixed(2)}%)</span></div>
+            <div class="meta-row">
+              <span>回撤：<b class="dn">${s.max_dd_pct.toFixed(2)}%</b></span>
+              <span>现金：<b>${fmtUsd(s.cash)}</b></span>
+              <span>成交：<b>${s.trades_count}笔</b></span>
+            </div>
+            ${pendHtml}
+            <div style="margin-top:10px;display:flex;justify-content:space-between;align-items:center;">
+              <span class="sub">${s.last_action}</span>
+              <span style="font-size:12px;color:#60a5fa;font-weight:600;">${isAct ? '✅ 当前查看中' : '🔍 点击打开专属操作界面 →'}</span>
+            </div>
+          </div>`;
+      }).join('');
     }
 
     async function loadArena() {
@@ -157,65 +383,246 @@
         document.getElementById('statusLine').textContent = '加载失败：' + d.error;
         return;
       }
+      ARENA_DATA = d;
       document.getElementById('statusLine').textContent =
         `起始建账日：${d.started_at || '-'} · 最新估值收盘日：${d.last_date || '-'} · 已记录 ${d.equity_curve.length} 个交易日`;
       const bm = d.benchmarks || {};
       const spyRet = ((Number(bm.SPY_equity || 100000) / 100000 - 1) * 100);
       const qqqRet = ((Number(bm.QQQ_equity || 100000) / 100000 - 1) * 100);
       document.getElementById('benchLine').innerHTML =
-        `同期基准：SPY <b>${fmtUsd(bm.SPY_equity)}</b> (${fmtPct(spyRet)}) ｜ QQQ <b>${fmtUsd(bm.QQQ_equity)}</b> (${fmtPct(qqqRet)})`;
+        `同期基准：SPY <b>${fmtUsd(bm.SPY_equity)}</b> (${spyRet >= 0 ? '+' : ''}${spyRet.toFixed(2)}%) ｜ QQQ <b>${fmtUsd(bm.QQQ_equity)}</b> (${qqqRet >= 0 ? '+' : ''}${qqqRet.toFixed(2)}%)`;
 
-      const grid = document.getElementById('cardsGrid');
-      grid.innerHTML = d.strategies.map(s => {
-        const c = COLORS[s.strategy_id] || '#3b82f6';
-        const retCls = s.total_return_pct >= 0 ? 'up' : 'dn';
-        const posHtml = s.positions.length
-          ? s.positions.map(p => `
-              <div class="pos-item">
-                <span><b>${p.symbol}</b> <span class="sub">${p.qty}股 @ $${p.avg_cost}</span></span>
-                <span><b>${p.weight_pct}%</b> · <span class="${p.pl_pct >= 0 ? 'up' : 'dn'}">${fmtPct(p.pl_pct)}</span></span>
-              </div>`).join('')
-          : `<div class="sub" style="padding:8px;background:#0d1527;border-radius:8px;">当前空仓（等待下个交易日开盘按待执行清单建仓）</div>`;
-        const pendHtml = s.pending_tw
-          ? `<div class="sub" style="margin-top:8px;color:#fbbf24;">⏳ 次日开盘待成交：${Object.entries(s.pending_tw).map(([k,v]) => `${k} ${(v*100).toFixed(1)}%`).join(' · ')}</div>`
-          : '';
-        return `
-          <div class="card" style="border-top:3px solid ${c}">
-            <h3><span>${s.name}</span><span class="pill">${s.regime || '-'}</span></h3>
-            <div class="sub">${s.desc}</div>
-            <div class="kpi ${retCls}">${fmtUsd(s.equity)} <span style="font-size:15px;">(${fmtPct(s.total_return_pct)})</span></div>
-            <div class="meta-row">
-              <span>最大回撤：<b class="dn">${s.max_dd_pct.toFixed(2)}%</b></span>
-              <span>现金：<b>${fmtUsd(s.cash)}</b></span>
-              <span>成交：<b>${s.trades_count}笔</b> (费$${s.total_cost_usd})</span>
-            </div>
-            <div class="sub" style="margin-top:6px;">最新指令：${s.last_action} · ${s.last_reason}</div>
-            ${pendHtml}
-            <div class="pos-list">${posHtml}</div>
-          </div>`;
-      }).join('');
-
-      renderChart(d.equity_curve);
+      renderTopCards();
+      renderMultiLineChart('chartBox', d.equity_curve, [
+        { key: 'v22_biweekly', color: COLORS.v22_biweekly, width: 2.5 },
+        { key: 'route2_monthly_mdv', color: COLORS.route2_monthly_mdv, width: 2.5 },
+        { key: 'route1b_core_sat', color: COLORS.route1b_core_sat, width: 2.5 },
+        { key: 'SPY', color: COLORS.SPY, width: 1.5, dashed: true },
+        { key: 'QQQ', color: COLORS.QQQ, width: 1.5, dashed: true },
+      ]);
 
       document.getElementById('tradesCount').textContent = `${d.trades.length} 笔`;
       const tb = document.getElementById('tradesBody');
-      if (!d.trades.length) {
-        tb.innerHTML = '<tr><td colspan="9" class="sub" style="text-align:center;padding:18px;">首日建仓单已排队，将在下一个美股交易日开盘自动按真实开盘价成交记账</td></tr>';
+      tb.innerHTML = !d.trades.length
+        ? '<tr><td colspan="9" class="sub" style="text-align:center;padding:18px;">首日建仓单已排队，将在下个美股交易日开盘自动按真实开盘价成交记账</td></tr>'
+        : d.trades.map(t => `
+            <tr>
+              <td>${t.date}</td>
+              <td><span class="pill" style="border-color:${COLORS[t.strategy_id] || '#334155'}">${NAMES[t.strategy_id] || t.strategy_id}</span></td>
+              <td><b>${t.symbol}</b></td>
+              <td class="${t.side === 'BUY' ? 'up' : 'dn'}"><b>${t.side}</b></td>
+              <td>$${Number(t.fill_price).toFixed(2)}</td>
+              <td>${t.qty}</td>
+              <td>${fmtUsd(t.notional_usd)}</td>
+              <td>$${Number(t.cost_usd).toFixed(2)}</td>
+              <td class="sub">${t.reason || ''}</td>
+            </tr>`).join('');
+    }
+
+    async function loadStrategyDetail(sid) {
+      const res = await fetch(`/api/arena/detail?strategy_id=${encodeURIComponent(sid)}`);
+      const d = await res.json();
+      if (!d.ok) return;
+      DETAIL_DATA = d;
+      INSPECT_SYM = null;
+      document.getElementById('stockInspectCard').classList.add('hidden');
+
+      const c = COLORS[sid] || '#3b82f6';
+      const reg = d.regime;
+      const a = d.account;
+      document.getElementById('detRuleCard').style.borderLeft = `4px solid ${c}`;
+      document.getElementById('detTitle').textContent = `⚙️ ${d.meta.name}`;
+      document.getElementById('detRegimeBadge').textContent = `${reg.key} · 进攻宽度 ${(reg.offense_breadth * 100).toFixed(0)}%`;
+      document.getElementById('detDesc').textContent = d.meta.desc;
+
+      const qb = Math.round(reg.core_qqq_budget * 100);
+      const ob = Math.round(reg.sat_off_budget * 100);
+      const db = Math.round(reg.defense_budget * 100);
+      const cf = Math.round(reg.cash_floor * 100);
+      document.getElementById('detBudgetBar').innerHTML = `
+        <div style="width:${qb}%;background:#a855f7;" title="核心QQQ ${qb}%"></div>
+        <div style="width:${ob}%;background:#f59e0b;" title="卫星进攻 ${ob}%"></div>
+        <div style="width:${db}%;background:#38bdf8;" title="防守盾牌 ${db}%"></div>
+        <div style="width:${cf}%;background:#22c55e;" title="纯现金 ${cf}%"></div>`;
+      document.getElementById('detBudgetMeta').innerHTML = `
+        <span>🟣 核心QQQ：<b>${qb}%</b></span>
+        <span>🔥 卫星进攻：<b>${ob}%</b></span>
+        <span>🛡️ 防守盾牌：<b>${db}%</b></span>
+        <span>💵 现金底线：<b>${cf}%</b></span>`;
+      document.getElementById('detRuleMeta').innerHTML = `
+        <span>调仓周期：<b>${d.meta.cadence_days} 天</b></span>
+        <span>波动率风控：<b>${d.meta.use_max_dvol ? 'max(DVol21, DVol60)' : 'DVol21'}</b></span>
+        <span>大盘年线：SPY <b>${reg.spy_above_ma200 ? '站上' : '跌破'}</b> / QQQ <b>${reg.qqq_above_ma200 ? '站上' : '跌破'}</b></span>`;
+
+      document.getElementById('detCountdown').textContent =
+        `上次调仓：${a.last_rebalance_date || '-'} · 距下次常规换股：${a.next_rebalance_in_days} 天`;
+
+      // Target / Held Positions
+      const bySym = Object.fromEntries(d.scored_stocks.map(x => [x.symbol, x]));
+      const heldKeys = Object.keys(a.shares || {});
+      const pendKeys = Object.keys(a.pending_tw || {});
+      const showKeys = [...new Set([...heldKeys, ...pendKeys])];
+      document.getElementById('detPositionsList').innerHTML = showKeys.length
+        ? showKeys.map(sym => {
+            const info = bySym[sym];
+            const tw = Number((a.pending_tw || {})[sym] || 0);
+            const qty = Number((a.shares || {})[sym] || 0);
+            const tag = sym === 'QQQ'
+              ? '<span class="tag tag-qqq">核心底仓</span>'
+              : (info && info.role === 'defense' ? '<span class="tag tag-def">防守</span>' : '<span class="tag tag-off">进攻</span>');
+            return `
+              <div class="pos-item" onclick="inspectStock('${sym}')">
+                <span>${tag} <b>${sym}</b> <span class="sub">${info ? info.sector : ''} · 现价 $${info ? info.close : '-'}</span></span>
+                <span>
+                  ${qty > 0 ? `持仓 ${qty.toFixed(2)}股 · ` : '<span class="amb">次日开盘买</span> '}
+                  <b>目标 ${(tw * 100).toFixed(1)}%</b>
+                  ${info ? ` · <span class="sub">${info.score}分</span>` : ''}
+                </span>
+              </div>`;
+          }).join('')
+        : '<div class="sub">当前空仓</div>';
+
+      // Detail 3-line chart
+      document.getElementById('detChartTitle').textContent = `📈 ${d.meta.short} vs SPY / QQQ 收益走势`;
+      document.getElementById('detAccountSummary').textContent =
+        `总资产 ${fmtUsd(a.equity)} (${a.total_return_pct >= 0 ? '+' : ''}${a.total_return_pct.toFixed(2)}%) · 最大回撤 ${a.max_dd_pct.toFixed(2)}% · 累计手续费/滑点 $${a.total_cost_usd}`;
+      renderMultiLineChart('detChartBox', d.equity_curve, [
+        { key: 'strategy', color: c, width: 2.8 },
+        { key: 'SPY', color: COLORS.SPY, width: 1.5, dashed: true },
+        { key: 'QQQ', color: COLORS.QQQ, width: 1.5, dashed: true },
+      ]);
+
+      document.getElementById('detTableTitle').textContent =
+        `📋 ${d.meta.short} · 专属多因子选股打分榜（按 ${d.meta.use_max_dvol ? 'max(DVol21,DVol60)' : 'DVol21'} 实时排名）`;
+      renderDetailTable();
+
+      document.getElementById('detTradesCount').textContent = `${d.trades.length} 笔`;
+      document.getElementById('detTradesBody').innerHTML = !d.trades.length
+        ? '<tr><td colspan="8" class="sub" style="text-align:center;padding:16px;">首日建仓单已排队，下个美股交易日开盘自动按真实开盘价成交</td></tr>'
+        : d.trades.map(t => `
+            <tr>
+              <td>${t.date}</td><td><b>${t.symbol}</b></td>
+              <td class="${t.side === 'BUY' ? 'up' : 'dn'}"><b>${t.side}</b></td>
+              <td>$${Number(t.fill_price).toFixed(2)}</td><td>${t.qty}</td>
+              <td>${fmtUsd(t.notional_usd)}</td><td>$${Number(t.cost_usd).toFixed(2)}</td>
+              <td class="sub">${t.reason || ''}</td>
+            </tr>`).join('');
+    }
+
+    function setDetFilter(f) {
+      DET_FILTER = f;
+      document.querySelectorAll('#detFilterPills .pill').forEach(el => el.classList.toggle('on', el.dataset.f === f));
+      renderDetailTable();
+    }
+
+    function sortDet(key) {
+      if (DET_SORT_KEY === key) DET_SORT_ASC = !DET_SORT_ASC;
+      else {
+        DET_SORT_KEY = key;
+        DET_SORT_ASC = (key === 'rank' || key === 'symbol' || key === 'eff_dvol');
+      }
+      renderDetailTable();
+    }
+
+    function renderDetailTable() {
+      if (!DETAIL_DATA) return;
+      const q = (document.getElementById('detSearchInput').value || '').trim().toUpperCase();
+      let rows = [...DETAIL_DATA.scored_stocks];
+      if (DET_FILTER === 'selected') rows = rows.filter(r => r.held || r.target_weight > 0);
+      else if (DET_FILTER === 'offense') rows = rows.filter(r => r.role === 'offense');
+      else if (DET_FILTER === 'defense') rows = rows.filter(r => r.role === 'defense');
+      else if (DET_FILTER === 'above200') rows = rows.filter(r => r.above_ma200);
+      if (q) rows = rows.filter(r => r.symbol.includes(q) || (r.sector || '').toUpperCase().includes(q) || (r.theme || '').toUpperCase().includes(q));
+
+      rows.sort((a, b) => {
+        const va = a[DET_SORT_KEY], vb = b[DET_SORT_KEY];
+        if (va == null && vb == null) return 0;
+        if (va == null) return 1;
+        if (vb == null) return -1;
+        const cmp = (typeof va === 'string') ? va.localeCompare(vb) : (va - vb);
+        return DET_SORT_ASC ? cmp : -cmp;
+      });
+
+      document.getElementById('detTableCount').textContent = `显示 ${rows.length} / ${DETAIL_DATA.scored_stocks.length} 只（点击任意行看走势）`;
+      const tb = document.getElementById('detTableBody');
+      tb.innerHTML = rows.map(r => {
+        const selTag = (r.held || r.target_weight > 0) ? '<span class="tag tag-sel">已入选</span>' : '';
+        const roleTag = r.role === 'defense' ? '<span class="tag tag-def">防守</span>' : (r.role === 'benchmark' ? '<span class="tag tag-qqq">基准</span>' : '<span class="tag tag-off">进攻</span>');
+        return `
+          <tr class="${INSPECT_SYM === r.symbol ? 'selected-row' : ''}" onclick="inspectStock('${r.symbol}')">
+            <td>${r.rank}</td>
+            <td>${selTag}${roleTag}<b>${r.symbol}</b> <span class="sub">${r.sector}</span></td>
+            <td><b style="color:${r.score >= 78 ? '#22c55e' : (r.above_ma200 ? '#93c5fd' : '#f87171')}">${r.score.toFixed(1)}</b></td>
+            <td>${r.target_weight > 0 ? `<b class="amb">${(r.target_weight * 100).toFixed(1)}%</b>` : '<span class="sub">-</span>'}</td>
+            <td>$${r.close.toFixed(2)}</td>
+            <td class="${(r.mom20 || 0) >= 0 ? 'up' : 'dn'}">${fmtPct(r.mom20, true)}</td>
+            <td class="${(r.mom60 || 0) >= 0 ? 'up' : 'dn'}">${fmtPct(r.mom60, true)}</td>
+            <td class="${(r.rs60 || 0) >= 0 ? 'up' : 'dn'}">${fmtPct(r.rs60, true)}</td>
+            <td>${fmtPctPlain(r.dvol21)}</td>
+            <td>${fmtPctPlain(r.dvol60)}</td>
+            <td><b style="color:#fbbf24;">${fmtPctPlain(r.eff_dvol)}</b></td>
+            <td>${(r.dvol_cap * 100).toFixed(0)}%</td>
+            <td>$${r.stop18_px.toFixed(2)}</td>
+          </tr>`;
+      }).join('');
+    }
+
+    function inspectStock(sym) {
+      if (!DETAIL_DATA) return;
+      const r = DETAIL_DATA.scored_stocks.find(x => x.symbol === sym);
+      if (!r) return;
+      INSPECT_SYM = sym;
+      const card = document.getElementById('stockInspectCard');
+      card.classList.remove('hidden');
+      document.getElementById('inspectTitle').textContent = `📈 ${r.symbol} · ${r.sector}（综合分 ${r.score} · ${r.above_ma200 ? '站上MA200' : '跌破MA200'}）`;
+      document.getElementById('inspectSub').textContent =
+        `${r.theme} ｜ 收盘 $${r.close} · MA200 $${r.sma200 || '-'} · DVol21 ${fmtPctPlain(r.dvol21)} / DVol60 ${fmtPctPlain(r.dvol60)} → 生效波动 ${fmtPctPlain(r.eff_dvol)}`;
+      renderSparkline(r.sparkline);
+
+      const bd = r.breakdown || {};
+      const bars = [
+        ['风险调整动量', bd.ram || 0, r.role === 'defense' ? 35 : 40],
+        ['跑赢QQQ超额', bd.rs60 || 0, r.role === 'defense' ? 20 : 25],
+        [r.role === 'defense' ? '低波动得分' : '20日短线加速', bd.lowvol_or_m20 || 0, r.role === 'defense' ? 25 : 18],
+        ['距52周新高', bd.dd52w || 0, r.role === 'defense' ? 10 : 7],
+        ['均线趋势排列', bd.trend || 0, 10],
+      ];
+      document.getElementById('factorBars').innerHTML = bars.map(([name, val, maxV]) => `
+        <div class="factor-bar">
+          <span class="sub">${name}</span>
+          <div class="ftrack"><div class="ffill" style="width:${Math.min(100, (val / maxV) * 100).toFixed(1)}%"></div></div>
+          <b>${val.toFixed(1)}/${maxV}</b>
+        </div>`).join('');
+
+      renderDetailTable();
+      card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function closeInspect() {
+      INSPECT_SYM = null;
+      document.getElementById('stockInspectCard').classList.add('hidden');
+      renderDetailTable();
+    }
+
+    async function switchView(view) {
+      CURRENT_VIEW = view;
+      document.querySelectorAll('#modeTabs .tab-btn').forEach(b => b.classList.toggle('active', b.dataset.view === view));
+      renderTopCards();
+      if (view === 'overview') {
+        document.getElementById('overviewSection').classList.remove('hidden');
+        document.getElementById('detailSection').classList.add('hidden');
       } else {
-        tb.innerHTML = d.trades.map(t => `
-          <tr>
-            <td>${t.date}</td>
-            <td><span class="pill" style="border:1px solid ${COLORS[t.strategy_id] || '#334155'}">${NAMES[t.strategy_id] || t.strategy_id}</span></td>
-            <td><b>${t.symbol}</b></td>
-            <td class="${t.side === 'BUY' ? 'up' : 'dn'}"><b>${t.side}</b></td>
-            <td>$${Number(t.fill_price).toFixed(2)}</td>
-            <td>${t.qty}</td>
-            <td>${fmtUsd(t.notional_usd)}</td>
-            <td>$${Number(t.cost_usd).toFixed(2)}</td>
-            <td class="sub">${t.reason || ''}</td>
-          </tr>`).join('');
+        document.getElementById('overviewSection').classList.add('hidden');
+        document.getElementById('detailSection').classList.remove('hidden');
+        await loadStrategyDetail(view);
       }
     }
+
+    async function refreshAll() {
+      await loadArena();
+      if (CURRENT_VIEW !== 'overview') await loadStrategyDetail(CURRENT_VIEW);
+    }
+
     loadArena();
   </script>
 </body>

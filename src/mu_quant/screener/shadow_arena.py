@@ -593,6 +593,183 @@ def load_arena_view() -> dict[str, Any]:
     }
 
 
+def load_arena_strategy_detail(strategy_id: str) -> dict[str, Any]:
+    """Rich interactive detail payload for one arena strategy (like /screener + /trading combined)."""
+    if strategy_id not in STRATEGIES:
+        return {"ok": False, "error": f"Unknown strategy_id: {strategy_id}"}
+
+    scfg = STRATEGIES[strategy_id]
+    state = _load_state()
+    acct = state["accounts"][strategy_id]
+    cfg = load_screener_config()
+    sig_date, feats = _compute_snapshot_features(cfg, refresh=False)
+    cur_reg, spy_up, qqq_up, breadth = _eval_regime_for_account(acct, feats)
+
+    # Compute strategy-specific factor rankings (DVol21 vs max(DVol21, DVol60))
+    valid_rows = [r for r in feats.values() if r["mom60"] is not None and r["dvol21"] is not None]
+    eff_dv = {
+        r["symbol"]: (max(r["dvol21"], r["dvol60"] or r["dvol21"]) if scfg["use_max_dvol"] else r["dvol21"])
+        for r in valid_rows
+    }
+    ram_vals = [r["mom60"] / max(eff_dv[r["symbol"]], 0.15) for r in valid_rows]
+    r_ram = dict(zip([r["symbol"] for r in valid_rows], _pct_ranks(ram_vals)))
+    r_rs = dict(zip([r["symbol"] for r in valid_rows], _pct_ranks([r["rs60"] for r in valid_rows])))
+    r_m20 = dict(zip([r["symbol"] for r in valid_rows], _pct_ranks([r["mom20"] for r in valid_rows])))
+    r_dd = dict(zip([r["symbol"] for r in valid_rows], _pct_ranks([r["dd52w"] for r in valid_rows])))
+    r_lv = dict(zip([r["symbol"] for r in valid_rows], _pct_ranks([-eff_dv[r["symbol"]] for r in valid_rows])))
+
+    shares_map = {k: float(v) for k, v in (acct.get("shares") or {}).items() if float(v) > 1e-6}
+    pending_tw = acct.get("pending_tw") or {}
+    theme_map = {x["symbol"].upper(): x.get("theme", "") for x in cfg["universe"]}
+
+    # Load 60-day sparklines for quick interactive inspection
+    spark_map: dict[str, dict[str, Any]] = {}
+    for item in cfg["universe"]:
+        sym = item["symbol"].upper()
+        p = SCREENER_RAW_DIR / f"{sym}.csv"
+        if not p.exists():
+            continue
+        try:
+            df = pd.read_csv(p, parse_dates=["Date"]).set_index("Date").sort_index()
+            c = pd.to_numeric(df["Close"], errors="coerce").dropna()
+            ma20 = c.rolling(20, min_periods=20).mean()
+            ma50 = c.rolling(50, min_periods=50).mean()
+            t = c.tail(60)
+            spark_map[sym] = {
+                "dates": [str(d.date()) for d in t.index],
+                "close": [round(float(x), 2) for x in t],
+                "ma20": [None if pd.isna(x) else round(float(x), 2) for x in ma20.tail(60)],
+                "ma50": [None if pd.isna(x) else round(float(x), 2) for x in ma50.tail(60)],
+            }
+        except Exception:
+            pass
+
+    scored_table: list[dict[str, Any]] = []
+    for r in valid_rows:
+        s = r["symbol"]
+        al = 1.0 if r["bull_aligned"] else (0.5 if r["above_ma50"] else 0.0)
+        if r["role"] == "defense":
+            raw_sc = 35 * r_ram[s] + 25 * r_lv[s] + 20 * r_rs[s] + 10 * r_dd[s] + 10 * al
+            bd = {
+                "ram": round(35 * r_ram[s], 1),
+                "lowvol_or_m20": round(25 * r_lv[s], 1),
+                "rs60": round(20 * r_rs[s], 1),
+                "dd52w": round(10 * r_dd[s], 1),
+                "trend": round(10 * al, 1),
+            }
+        else:
+            raw_sc = 40 * r_ram[s] + 25 * r_rs[s] + 18 * r_m20[s] + 7 * r_dd[s] + 10 * al
+            bd = {
+                "ram": round(40 * r_ram[s], 1),
+                "lowvol_or_m20": round(18 * r_m20[s], 1),
+                "rs60": round(25 * r_rs[s], 1),
+                "dd52w": round(7 * r_dd[s], 1),
+                "trend": round(10 * al, 1),
+            }
+        final_sc = min(45.0, raw_sc * 0.48) if not r["above_ma200"] else float(np.clip(raw_sc, 0.0, 100.0))
+        eff_v = eff_dv[s]
+        dcap = float(np.clip(0.55 / max(eff_v, 0.10), 0.0, 1.0))
+        scored_table.append({
+            "symbol": s,
+            "role": r["role"],
+            "sector": r["sector"],
+            "theme": theme_map.get(s, ""),
+            "close": round(r["close"], 2),
+            "sma200": round(r["sma200"], 2) if r["sma200"] is not None else None,
+            "above_ma200": r["above_ma200"],
+            "bull_aligned": r["bull_aligned"],
+            "mom20": round(r["mom20"], 4) if r["mom20"] is not None else None,
+            "mom60": round(r["mom60"], 4) if r["mom60"] is not None else None,
+            "rs60": round(r["rs60"], 4) if r["rs60"] is not None else None,
+            "dvol21": round(r["dvol21"], 4),
+            "dvol60": round(r["dvol60"], 4) if r["dvol60"] is not None else None,
+            "eff_dvol": round(eff_v, 4),
+            "dvol_cap": round(dcap, 3),
+            "dd52w": round(r["dd52w"], 4) if r["dd52w"] is not None else None,
+            "score": round(final_sc, 1),
+            "breakdown": bd,
+            "held": s in shares_map,
+            "target_weight": round(float(pending_tw.get(s, 0.0)), 4),
+            "stop18_px": round((acct.get("stop_px") or {}).get(s, r["close"] * 0.82), 2),
+            "sparkline": spark_map.get(s),
+        })
+
+    scored_table.sort(key=lambda x: (x["above_ma200"], x["score"]), reverse=True)
+    for idx, row in enumerate(scored_table, start=1):
+        row["rank"] = idx
+
+    # Strategy-specific equity curve & trades
+    curve: list[dict[str, Any]] = []
+    if ARENA_EQUITY_FILE.exists():
+        try:
+            df_eq = pd.read_csv(ARENA_EQUITY_FILE, encoding="utf-8-sig")
+            for _, row in df_eq.iterrows():
+                curve.append({
+                    "date": str(row["date"]),
+                    "strategy": float(row.get(strategy_id, INITIAL_CASH)),
+                    "SPY": float(row.get("SPY", INITIAL_CASH)),
+                    "QQQ": float(row.get("QQQ", INITIAL_CASH)),
+                })
+        except Exception:
+            pass
+
+    trades: list[dict[str, Any]] = []
+    if ARENA_TRADES_FILE.exists():
+        try:
+            df_tr = pd.read_csv(ARENA_TRADES_FILE, encoding="utf-8-sig")
+            df_tr = df_tr[df_tr["strategy_id"].astype(str) == strategy_id]
+            trades = df_tr.tail(200).iloc[::-1].to_dict(orient="records")
+        except Exception:
+            pass
+
+    # Rebalance countdown
+    cadence = int(scfg["cadence_days"])
+    last_rb = str(acct.get("last_rebalance_date") or "")
+    days_elapsed = 0
+    if last_rb and sig_date:
+        try:
+            days_elapsed = max(0, (dt.date.fromisoformat(sig_date) - dt.date.fromisoformat(last_rb)).days)
+        except ValueError:
+            days_elapsed = 0
+
+    eq = float(acct.get("equity", INITIAL_CASH))
+    return {
+        "ok": True,
+        "strategy_id": strategy_id,
+        "meta": scfg,
+        "signal_date": sig_date,
+        "regime": {
+            "key": cur_reg,
+            "spy_above_ma200": spy_up,
+            "qqq_above_ma200": qqq_up,
+            "offense_breadth": round(breadth, 4),
+            "core_qqq_budget": scfg["core_qqq"][cur_reg],
+            "sat_off_budget": scfg["sat_off"][cur_reg],
+            "defense_budget": scfg["defense"][cur_reg],
+            "cash_floor": scfg["cash_fl"][cur_reg],
+        },
+        "account": {
+            "equity": round(eq, 2),
+            "cash": round(float(acct.get("cash", INITIAL_CASH)), 2),
+            "peak_equity": round(float(acct.get("peak_equity", INITIAL_CASH)), 2),
+            "total_return_pct": round((eq / INITIAL_CASH - 1.0) * 100.0, 2),
+            "max_dd_pct": round(float(acct.get("max_dd_pct", 0.0)), 2),
+            "last_rebalance_date": last_rb,
+            "next_rebalance_in_days": max(0, cadence - days_elapsed),
+            "last_action": acct.get("last_action", ""),
+            "last_reason": acct.get("last_reason", ""),
+            "trades_count": int(acct.get("trades_count", 0)),
+            "total_cost_usd": round(float(acct.get("total_cost_usd", 0.0)), 2),
+            "pending_tw": pending_tw,
+            "shares": shares_map,
+            "avg_cost": acct.get("avg_cost") or {},
+        },
+        "scored_stocks": scored_table,
+        "equity_curve": curve,
+        "trades": trades,
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Three-Strategy Forward Shadow Paper Trading Arena")
     parser.add_argument("--step", action="store_true", help="Advance all 3 virtual portfolios for latest close date")

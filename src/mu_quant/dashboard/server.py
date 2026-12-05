@@ -120,6 +120,17 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 self._send_json({"ok": False, "error": str(exc)}, status=500)
             return
 
+        if parsed.path == "/api/arena/detail":
+            qs = urllib.parse.parse_qs(parsed.query)
+            sid = qs.get("strategy_id", ["v22_biweekly"])[0]
+            try:
+                from mu_quant.screener.shadow_arena import load_arena_strategy_detail
+                self._send_json(_clean_json(load_arena_strategy_detail(sid)))
+            except Exception as exc:  # noqa: BLE001
+                log.exception("Arena detail API error")
+                self._send_json({"ok": False, "error": str(exc)}, status=500)
+            return
+
         if parsed.path == "/api/alpaca/orders":
             try:
                 rows = (
