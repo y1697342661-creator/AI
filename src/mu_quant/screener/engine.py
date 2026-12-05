@@ -696,7 +696,10 @@ def evaluate_market_regime(
     """Macro + Breadth Market Regime Thermometer with +/-1.5% MA200 hysteresis band."""
     spy = next((r for r in records if r["symbol"] == "SPY"), None)
     qqq = next((r for r in records if r["symbol"] == "QQQ"), None)
-    offense_pool = [r for r in records if r["role"] == "offense"]
+    # Use ONLY the fixed core offense pool for market breadth (exclude dynamically discovered funnel
+    # stocks so momentum-selected winners never artificially inflate the macro breadth thermometer)
+    core_offense_pool = [r for r in records if r["role"] == "offense" and not r.get("discovered", False)]
+    offense_pool = core_offense_pool if core_offense_pool else [r for r in records if r["role"] == "offense"]
     offense_above = sum(1 for r in offense_pool if r["above_ma200"])
     offense_breadth = offense_above / max(1, len(offense_pool))
 

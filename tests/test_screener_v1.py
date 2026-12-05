@@ -379,6 +379,28 @@ class TestUsStockScreenerV2(unittest.TestCase):
         self.assertNotIn("SPIKE", syms)
         self.assertEqual(res["funnel"]["adtv20_filtered"], 1)
 
+    def test_regime_breadth_excludes_discovered_stocks(self) -> None:
+        cfg = load_screener_config()
+        # SPY & QQQ above MA200, but only 1/5 (20%) of core offense stocks are above MA200 -> BEAR_DEFENSE (<25%).
+        # Even if 20 discovered funnel winners (100% above MA200) are present, breadth MUST stay 20% (not inflated to 84%).
+        recs = [
+            {"symbol": "SPY", "role": "benchmark", "close": 500.0, "sma200": 450.0, "above_ma200": True, "discovered": False},
+            {"symbol": "QQQ", "role": "benchmark", "close": 450.0, "sma200": 400.0, "above_ma200": True, "discovered": False},
+            {"symbol": "C1", "role": "offense", "above_ma200": True, "discovered": False},
+            {"symbol": "C2", "role": "offense", "above_ma200": False, "discovered": False},
+            {"symbol": "C3", "role": "offense", "above_ma200": False, "discovered": False},
+            {"symbol": "C4", "role": "offense", "above_ma200": False, "discovered": False},
+            {"symbol": "C5", "role": "offense", "above_ma200": False, "discovered": False},
+        ]
+        for idx in range(20):
+            recs.append({"symbol": f"DISC{idx}", "role": "offense", "above_ma200": True, "discovered": True})
+
+        reg = evaluate_market_regime(recs, cfg["allocation"])
+        self.assertEqual(reg["offense_total"], 5)
+        self.assertEqual(reg["offense_above_ma200"], 1)
+        self.assertAlmostEqual(reg["offense_breadth"], 0.20, places=4)
+        self.assertEqual(reg["regime"], "BEAR_DEFENSE")
+
 
 if __name__ == "__main__":
     unittest.main()
