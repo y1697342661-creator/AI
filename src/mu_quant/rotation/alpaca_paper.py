@@ -304,6 +304,7 @@ def load_screener_allocation(path: Path = SCREENER_ALLOC_FILE) -> dict[str, Any]
 
 
 def _load_risk_state() -> dict[str, Any]:
+    """Load persisted risk state. Fail-closed if an existing state file is corrupted/unreadable."""
     if not ALPACA_RISK_STATE_FILE.exists():
         return {"peak_equity": INITIAL_PAPER_EQUITY, "trailing_stops": {}}
     try:
@@ -312,16 +313,35 @@ def _load_risk_state() -> dict[str, Any]:
             data.setdefault("peak_equity", INITIAL_PAPER_EQUITY)
             data.setdefault("trailing_stops", {})
             return data
-    except Exception:
-        pass
-    return {"peak_equity": INITIAL_PAPER_EQUITY, "trailing_stops": {}}
+        raise ValueError("risk_state JSON root is not an object")
+    except Exception as exc:
+        log.error("FAIL-CLOSED: corrupted/unreadable risk state file %s (%s)", ALPACA_RISK_STATE_FILE, exc)
+        return {
+            "peak_equity": INITIAL_PAPER_EQUITY,
+            "trailing_stops": {},
+            "halted": True,
+            "halt_reason": f"risk_state_corrupted_fail_closed({exc})",
+            "state_corrupted": True,
+        }
 
 
-def _save_risk_state(state: dict[str, Any]) -> None:
+def _save_risk_state(state: dict[str, Any]) -> bool:
+    """Atomically persist risk state with .bak backup; returns False on I/O failure so caller fails closed."""
     try:
-        ALPACA_RISK_STATE_FILE.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+        payload = json.dumps(state, ensure_ascii=False, indent=2)
+        if ALPACA_RISK_STATE_FILE.exists():
+            bak_path = ALPACA_RISK_STATE_FILE.with_suffix(".json.bak")
+            try:
+                bak_path.write_bytes(ALPACA_RISK_STATE_FILE.read_bytes())
+            except Exception:
+                pass
+        tmp_path = ALPACA_RISK_STATE_FILE.with_suffix(".json.tmp")
+        tmp_path.write_text(payload, encoding="utf-8")
+        os.replace(tmp_path, ALPACA_RISK_STATE_FILE)
+        return True
     except Exception:
-        log.exception("Failed to save alpaca_risk_state.json")
+        log.exception("FAIL-CLOSED: failed to persist alpaca_risk_state.json")
+        return False
 
 
 def apply_execution_risk_guard(
@@ -435,27 +455,36 @@ def check_allocation_freshness(
     min_fresh_ratio: float = 0.85,
     today: dt.date | None = None,
 ) -> tuple[bool, str]:
-    """Validate that `latest_allocation.json` is neither stale nor missing core close bars."""
+    """Fail-closed validation that `latest_allocation.json` has a valid signal_date and healthy core data_health."""
+    if not isinstance(alloc, dict):
+        return False, "invalid_allocation_object"
+
     sig_str = str(alloc.get("signal_date") or "").strip()[:10]
-    if sig_str:
-        try:
-            sig_d = dt.date.fromisoformat(sig_str)
-            ref_d = today or _ny_today()
-            age_days = (ref_d - sig_d).days
-            if age_days > max_age_calendar_days:
-                return False, f"stale_signal_date({sig_str}, age={age_days}d > {max_age_calendar_days}d)"
-        except ValueError:
-            return False, f"invalid_signal_date({sig_str})"
+    if not sig_str:
+        return False, "missing_signal_date"
+    try:
+        sig_d = dt.date.fromisoformat(sig_str)
+        ref_d = today or _ny_today()
+        age_days = (ref_d - sig_d).days
+        if age_days > max_age_calendar_days:
+            return False, f"stale_signal_date({sig_str}, age={age_days}d > {max_age_calendar_days}d)"
+        if age_days < -1:
+            return False, f"future_signal_date({sig_str}, ref={ref_d})"
+    except ValueError:
+        return False, f"invalid_signal_date({sig_str})"
 
     dh = alloc.get("data_health")
-    if isinstance(dh, dict):
-        if dh.get("benchmarks_fresh") is False:
-            return False, "benchmarks_not_fresh(SPY/QQQ lagging)"
-        fr = float(dh.get("fresh_ratio", 1.0))
-        if fr < min_fresh_ratio:
-            return False, f"incomplete_core_data(fresh_ratio={fr:.2%} < {min_fresh_ratio:.0%})"
-        if dh.get("healthy") is False:
-            return False, "data_health_flagged_unhealthy"
+    if not isinstance(dh, dict):
+        return False, "missing_data_health"
+    if dh.get("benchmarks_fresh") is not True:
+        return False, "benchmarks_not_fresh(SPY/QQQ lagging)"
+    if int(dh.get("core_total") or 0) <= 0:
+        return False, "empty_core_total"
+    fr = float(dh.get("fresh_ratio", 0.0))
+    if fr < min_fresh_ratio:
+        return False, f"incomplete_core_data(fresh_ratio={fr:.2%} < {min_fresh_ratio:.0%})"
+    if dh.get("healthy") is not True:
+        return False, "data_health_flagged_unhealthy"
 
     return True, "ok"
 
@@ -757,8 +786,13 @@ def sync_screener_alpaca_paper(
     target_weights, risk_guard, new_risk_state = apply_execution_risk_guard(
         target_weights, pos_map, equity, alloc
     )
+    risk_state_saved = True
     if not dry_run:
-        _save_risk_state(new_risk_state)
+        # Never overwrite a corrupted risk state file automatically; require explicit manual recovery
+        if new_risk_state.get("state_corrupted"):
+            risk_state_saved = False
+        else:
+            risk_state_saved = _save_risk_state(new_risk_state)
 
     all_syms = sorted(set(pos_map.keys()) | set(target_weights.keys()))
     cur_weights = {s: (pos_map[s]["market_value"] / equity if (s in pos_map and equity > 0) else 0.0) for s in all_syms}
@@ -844,6 +878,9 @@ def sync_screener_alpaca_paper(
     if risk_guard.get("halted"):
         buys_blocked = True
         buys_blocked_reason = risk_guard.get("halt_reason") or "account_drawdown_halt_30pct_manual_review_required"
+    elif not risk_state_saved:
+        buys_blocked = True
+        buys_blocked_reason = "risk_state_persist_failed_fail_closed"
     if not dry_run and (sell_order_ids or sell_submit_failed):
         if sell_submit_failed:
             sells_verified = False

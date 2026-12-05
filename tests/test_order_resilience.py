@@ -144,15 +144,28 @@ class _MockAlpacaBroker:
 
 
 def _base_alloc() -> dict[str, Any]:
+    sig_dt = ap._ny_today().isoformat()
     return {
         "version": "screener-v2.2.0",
-        "signal_date": "2026-11-30",
+        "signal_date": sig_dt,
         "regime": "BULL_OFFENSE",
         "target_weights": {"NVDA": 0.30, "COST": 0.30},
         "positions": [
             {"symbol": "NVDA", "stop_price": 100.0},
             {"symbol": "COST", "stop_price": 800.0},
         ],
+        "data_health": {
+            "signal_date": sig_dt,
+            "core_total": 44,
+            "core_loaded": 44,
+            "core_fresh": 44,
+            "fresh_ratio": 1.0,
+            "benchmarks_fresh": True,
+            "failed_core_symbols": [],
+            "stale_symbols": [],
+            "errors_count": 0,
+            "healthy": True,
+        },
     }
 
 
@@ -193,7 +206,7 @@ class TestOrderResilienceClosure(unittest.TestCase):
             self.assertTrue(r1["sells_verified"])
             self.assertFalse(r1["buys_blocked"])
             # Full exit carried client_order_id
-            self.assertIn("scr-2026-11-30-OLD-X-0", broker.orders_by_cid)
+            self.assertIn(f"scr-{ap._ny_today().isoformat()}-OLD-X-0", broker.orders_by_cid)
             first_post_count = len(broker.post_order_calls)
             self.assertEqual(first_post_count, 3)  # 1 full exit + 2 buys
 
@@ -309,6 +322,44 @@ class TestOrderResilienceClosure(unittest.TestCase):
                 self.assertTrue(res["skipped"])
                 self.assertIn("Data freshness guard", res["reason"])
             self.assertEqual(len(broker.post_order_calls), 0)
+
+    def test_08_missing_signal_date_or_data_health_fails_closed(self) -> None:
+        missing_date = _base_alloc()
+        missing_date.pop("signal_date", None)
+        ok1, reason1 = ap.check_allocation_freshness(missing_date)
+        self.assertFalse(ok1)
+        self.assertEqual(reason1, "missing_signal_date")
+
+        missing_dh = _base_alloc()
+        missing_dh.pop("data_health", None)
+        ok2, reason2 = ap.check_allocation_freshness(missing_dh)
+        self.assertFalse(ok2)
+        self.assertEqual(reason2, "missing_data_health")
+
+    def test_09_corrupted_or_unwritable_risk_state_fails_closed(self) -> None:
+        # 1) Corrupted existing risk_state.json -> fail-closed (halted=True, blocks all buys, does not overwrite file)
+        broker = _MockAlpacaBroker(cash=100_000.0, positions={}, sell_behavior="fill")
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            risk_file = tmp / "risk.json"
+            risk_file.write_text("{corrupted_json!!!", encoding="utf-8")
+            res = self._run_with_broker(broker, tmp)
+            self.assertFalse(res["ok"])
+            self.assertTrue(res["buys_blocked"])
+            self.assertIn("risk_state_corrupted_fail_closed", res["buys_blocked_reason"])
+            self.assertEqual(len([c for c in broker.post_order_calls if c["side"] == "buy"]), 0)
+            # Corrupted file preserved for manual forensics
+            self.assertEqual(risk_file.read_text(encoding="utf-8"), "{corrupted_json!!!")
+
+        # 2) Unwritable risk_state persistence -> fail-closed (blocks all buys)
+        broker2 = _MockAlpacaBroker(cash=100_000.0, positions={}, sell_behavior="fill")
+        with tempfile.TemporaryDirectory() as td:
+            with patch.object(ap, "_save_risk_state", return_value=False):
+                res2 = self._run_with_broker(broker2, Path(td))
+            self.assertFalse(res2["ok"])
+            self.assertTrue(res2["buys_blocked"])
+            self.assertEqual(res2["buys_blocked_reason"], "risk_state_persist_failed_fail_closed")
+            self.assertEqual(len([c for c in broker2.post_order_calls if c["side"] == "buy"]), 0)
 
 
 if __name__ == "__main__":

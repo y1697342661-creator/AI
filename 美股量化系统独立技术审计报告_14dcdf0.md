@@ -78,17 +78,23 @@
   1. `run_screener_backtest.py` 新增 `offline_only=True`，`run_v22_experiments.py` 与 `run_walk_forward.py` 严格只读冻结的本地 CSV 快照（配合 `snapshot_manifest.json` SHA256 校验），不再联网静默改写磁盘；
   2. `run_v22_experiments.py` 的 `LiveAligned_v2.2.0 + Stop18%` 补齐了与生产一致的 **`prev_reg` 每日持久化更新**、**`rebalance_tol=0.02`**（2% 权重容忍度）及 **`dd_halt=0.30`**（`-30%` 熔断锁定）。
 - **仍存在且无法在日线回测中完全消除的实盘/回测差异（必须披露）**：
-  1. 生产 `us_screener_daily.yml` 启用 `--scan-mode full_market`（当前 3 只进攻持仓 `DIS, SN, MRNA` 来自全市场漏斗），但缺少历史每日全市场成交额/市值快照，回测仅覆盖 44 只核心池；
-  2. 生产 `-18%` 移动止损在每日 ~10:00 ET 盘中以实时价触发并当场市价卖出，回测在日线收盘触发、次日开盘卖出。
+  1. **成交时点与撮合价差异（高）**：回测按次日开盘价 `Open[T+1]` 撮合，生产执行窗口在美东 `09:50 ~ 11:30 ET`（目标约 `10:00 ET`）以市价单成交，二者存在开盘后 30 分钟内价格波动与额外滑点差异（回测不得称为“完全实盘对齐”，需参考 `30bp / 50bp` 滑点压力测试作为保守对照）；
+  2. **选股池范围差异**：生产 `us_screener_daily.yml` 启用 `--scan-mode full_market`（当前 3 只进攻持仓 `DIS, SN, MRNA` 来自全市场漏斗），但缺少历史每日全市场成交额/市值快照，回测仅覆盖 44 只核心池；
+  3. **止损触发时点差异**：生产 `-18%` 移动止损在每日 ~10:00 ET 盘中以实时价触发并当场市价卖出，回测在日线收盘触发、次日开盘卖出。
+
+#### [R-6] 二次只读审阅发现的 3 项执行安全与 Fail-Closed 漏洞（已全部修复并单测覆盖）
+1. **`data_health.core_total` 分母防漏计（高）**：`engine.py` 原先用成功拉取的 `len(core_rows)` 作分母，若核心标的大面积取数失败，`fresh_ratio` 仍可能误报 `100%`。已改为以配置核心池全集 `expected_core_syms` 为分母，并将 `core_loaded`、`failed_core_symbols`、`errors_count` 写入 `data_health`；
+2. **风险状态文件损坏/写入失败 Fail-Closed（中高）**：`alpaca_paper.py` 原 `_load_risk_state` 在 JSON 损坏时静默回退默认空状态、`_save_risk_state` 失败仅打日志。已改为：文件存在但损坏/不可读时立即 fail-closed 锁定 `halted=True` 且保留损坏文件供取证；持久化改为原子写入（`.tmp -> os.replace` + `.bak` 备份），写入失败同样阻断全部买入；
+3. **缺失 `signal_date` / `data_health` 强制拒单（中）**：`check_allocation_freshness` 已改为 fail-closed，缺 `signal_date`、日期非法、或缺少合法 `data_health`（`core_total <= 0`、`benchmarks_fresh is not True`、`healthy is not True`）一律拒单。
 
 ---
 
 ## 三、修复后可复现验证结果（全套原始输出）
 
-### 1. 单元测试套件（21/21 通过）
+### 1. 单元测试套件（24/24 通过）
 ```powershell
 $env:PYTHONPATH="src"; E:\s\p\python.exe -m unittest discover -s tests -v
-# 输出：Ran 21 tests in 0.195s — OK
+# 输出：Ran 24 tests in 0.213s — OK
 ```
 
 ### 2. 入库独立审计脚本（`research/audit/run_independent_audit.py`）

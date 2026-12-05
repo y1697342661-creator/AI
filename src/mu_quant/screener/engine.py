@@ -1126,11 +1126,16 @@ def run_screener(
     regime = evaluate_market_regime(scored, cfg["allocation"], prev_allocation=prev_alloc)
     signal_date = max((r["date"] for r in scored), default="")
 
-    # Data completeness & freshness audit across the curated core pool + macro benchmarks
-    core_rows = [r for r in scored if not r.get("discovered", False)]
-    stale_syms = [r["symbol"] for r in core_rows if r.get("date") != signal_date]
-    core_total = len(core_rows)
-    core_fresh = core_total - len(stale_syms)
+    # Data completeness & freshness audit across the FULL configured core pool (never drop failed workers from denominator)
+    expected_core_syms = sorted({x["symbol"].upper() for x in universe if not x.get("discovered", False)})
+    expected_core_set = set(expected_core_syms)
+    core_rows = [r for r in scored if not r.get("discovered", False) and r["symbol"] in expected_core_set]
+    loaded_core_syms = {r["symbol"] for r in core_rows}
+    failed_core_syms = sorted(expected_core_set - loaded_core_syms)
+    stale_syms = sorted(r["symbol"] for r in core_rows if r.get("date") != signal_date)
+    core_total = len(expected_core_syms)
+    core_loaded = len(core_rows)
+    core_fresh = core_loaded - len(stale_syms)
     fresh_ratio = round(core_fresh / max(1, core_total), 4)
     bench_dates = {r["symbol"]: r.get("date") for r in core_rows if r["symbol"] in ("SPY", "QQQ")}
     benchmarks_fresh = bool(
@@ -1141,10 +1146,13 @@ def run_screener(
     data_health = {
         "signal_date": signal_date,
         "core_total": core_total,
+        "core_loaded": core_loaded,
         "core_fresh": core_fresh,
         "fresh_ratio": fresh_ratio,
         "benchmarks_fresh": benchmarks_fresh,
+        "failed_core_symbols": failed_core_syms[:15],
         "stale_symbols": stale_syms[:15],
+        "errors_count": len(errors),
         "healthy": bool(fresh_ratio >= 0.85 and benchmarks_fresh),
     }
 

@@ -239,6 +239,45 @@ class TestUsStockScreenerV2(unittest.TestCase):
         self.assertIsNotNone(f_150["sma200"])
         self.assertIsNotNone(f_150["high_52w"])
 
+    def test_data_health_denominator_counts_failed_core_symbols(self) -> None:
+        from unittest.mock import patch
+        import mu_quant.screener.engine as eng
+
+        df_ok = _make_synthetic_ohlcv(n=260, drift=0.001, vol=0.01, seed=55)
+        fake_cfg = {
+            "version": "screener-v2.2.0",
+            "name": "test",
+            "benchmark": "QQQ",
+            "rules": load_screener_config()["rules"],
+            "allocation": load_screener_config()["allocation"],
+            "presets": load_screener_config()["presets"],
+            "universe": [
+                {"symbol": "SPY", "eastmoney_secid": "107.SPY", "role": "benchmark", "sector": "ETF", "theme": "SPY"},
+                {"symbol": "QQQ", "eastmoney_secid": "105.QQQ", "role": "benchmark", "sector": "ETF", "theme": "QQQ"},
+                {"symbol": "NVDA", "eastmoney_secid": "105.NVDA", "role": "offense", "sector": "AI", "theme": "GPU"},
+                {"symbol": "FAIL1", "eastmoney_secid": "105.FAIL1", "role": "offense", "sector": "AI", "theme": "X"},
+                {"symbol": "FAIL2", "eastmoney_secid": "105.FAIL2", "role": "defense", "sector": "DEF", "theme": "Y"},
+            ],
+        }
+
+        def _mock_load(item: dict, refresh: bool = False) -> pd.DataFrame:
+            if item["symbol"].startswith("FAIL"):
+                raise RuntimeError("simulated upstream failure")
+            return df_ok
+
+        with (
+            patch.object(eng, "load_screener_config", return_value=fake_cfg),
+            patch.object(eng, "load_or_refresh_stock", side_effect=_mock_load),
+        ):
+            res = eng.run_screener(refresh=False, persist_allocation=False, record_history=False)
+        dh = res["portfolio_plan"]["data_health"]
+        self.assertEqual(dh["core_total"], 5)
+        self.assertEqual(dh["core_loaded"], 3)
+        self.assertEqual(dh["core_fresh"], 3)
+        self.assertAlmostEqual(dh["fresh_ratio"], 0.6, places=4)
+        self.assertEqual(dh["failed_core_symbols"], ["FAIL1", "FAIL2"])
+        self.assertFalse(dh["healthy"])
+
 
 if __name__ == "__main__":
     unittest.main()
