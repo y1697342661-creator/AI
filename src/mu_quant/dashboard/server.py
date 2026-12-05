@@ -70,6 +70,15 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self.wfile.write(html)
             return
 
+        if parsed.path in ("/arena", "/arena.html"):
+            html = (STATIC_DIR / "arena.html").read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(html)))
+            self.end_headers()
+            self.wfile.write(html)
+            return
+
         if parsed.path == "/api/screener":
             qs = urllib.parse.parse_qs(parsed.query)
             preset = qs.get("preset", ["core_momentum"])[0]
@@ -99,6 +108,15 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 self._send_json(_clean_json(load_alpaca_portfolio_view(try_live=try_live)))
             except Exception as exc:  # noqa: BLE001
                 log.exception("Alpaca portfolio API error")
+                self._send_json({"ok": False, "error": str(exc)}, status=500)
+            return
+
+        if parsed.path == "/api/arena":
+            try:
+                from mu_quant.screener.shadow_arena import load_arena_view
+                self._send_json(_clean_json(load_arena_view()))
+            except Exception as exc:  # noqa: BLE001
+                log.exception("Arena API error")
                 self._send_json({"ok": False, "error": str(exc)}, status=500)
             return
 

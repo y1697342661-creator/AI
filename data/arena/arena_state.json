@@ -1,0 +1,100 @@
+{
+  "started_at": "2026-12-04",
+  "last_date": "2026-12-04",
+  "updated_at": "2026-12-05T11:08:11+00:00",
+  "benchmarks": {
+    "SPY_base": 728.0800170898438,
+    "QQQ_base": 654.4099731445312,
+    "SPY_equity": 100000.0,
+    "QQQ_equity": 100000.0
+  },
+  "accounts": {
+    "v22_biweekly": {
+      "strategy_id": "v22_biweekly",
+      "name": "现役 v2.2.0 (双周纯选股)",
+      "cash": 100000.0,
+      "equity": 100000.0,
+      "peak_equity": 100000.0,
+      "max_dd_pct": 0.0,
+      "shares": {},
+      "avg_cost": {},
+      "high_px": {},
+      "stop_px": {},
+      "pending_tw": {
+        "PANW": 0.05,
+        "CRWD": 0.05,
+        "TSLA": 0.05,
+        "COST": 0.2167,
+        "LLY": 0.2167,
+        "XLP": 0.2167
+      },
+      "pending_reason": "INITIAL_ENTRY",
+      "spy_above_ma200": false,
+      "qqq_above_ma200": false,
+      "prev_regime": "BEAR_DEFENSE",
+      "last_rebalance_date": "2026-12-04",
+      "last_action": "REBALANCE_QUEUED",
+      "last_reason": "INITIAL_ENTRY",
+      "trades_count": 0,
+      "total_cost_usd": 0.0
+    },
+    "route2_monthly_mdv": {
+      "strategy_id": "route2_monthly_mdv",
+      "name": "路线 2 (月度纯选股 + MaxDVol)",
+      "cash": 100000.0,
+      "equity": 100000.0,
+      "peak_equity": 100000.0,
+      "max_dd_pct": 0.0,
+      "shares": {},
+      "avg_cost": {},
+      "high_px": {},
+      "stop_px": {},
+      "pending_tw": {
+        "PANW": 0.05,
+        "CRWD": 0.05,
+        "TSLA": 0.05,
+        "COST": 0.2167,
+        "LLY": 0.2167,
+        "XLP": 0.2167
+      },
+      "pending_reason": "INITIAL_ENTRY",
+      "spy_above_ma200": false,
+      "qqq_above_ma200": false,
+      "prev_regime": "BEAR_DEFENSE",
+      "last_rebalance_date": "2026-12-04",
+      "last_action": "REBALANCE_QUEUED",
+      "last_reason": "INITIAL_ENTRY",
+      "trades_count": 0,
+      "total_cost_usd": 0.0
+    },
+    "route1b_core_sat": {
+      "strategy_id": "route1b_core_sat",
+      "name": "路线 1B (核心QQQ + 卫星月度)",
+      "cash": 100000.0,
+      "equity": 100000.0,
+      "peak_equity": 100000.0,
+      "max_dd_pct": 0.0,
+      "shares": {},
+      "avg_cost": {},
+      "high_px": {},
+      "stop_px": {},
+      "pending_tw": {
+        "PANW": 0.05,
+        "CRWD": 0.05,
+        "TSLA": 0.05,
+        "COST": 0.2167,
+        "LLY": 0.2167,
+        "XLP": 0.2167
+      },
+      "pending_reason": "INITIAL_ENTRY",
+      "spy_above_ma200": false,
+      "qqq_above_ma200": false,
+      "prev_regime": "BEAR_DEFENSE",
+      "last_rebalance_date": "2026-12-04",
+      "last_action": "REBALANCE_QUEUED",
+      "last_reason": "INITIAL_ENTRY",
+      "trades_count": 0,
+      "total_cost_usd": 0.0
+    }
+  }
+}
