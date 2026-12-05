@@ -1073,6 +1073,7 @@ def run_screener(
     universe = list(cfg["universe"])
     benchmark = cfg.get("benchmark", "QQQ")
 
+    prev_alloc = _load_previous_allocation()
     funnel_meta = {"enabled": False, "us_market_total": 0, "snapshot_checked": 0, "funnel_passed": 0}
     if scan_mode == "full_market":
         existing_syms = {x["symbol"].upper() for x in universe}
@@ -1104,6 +1105,27 @@ def run_screener(
                     funnel_meta["error"] = str(exc)
         universe.extend(discovered)
 
+    # Always include currently held portfolio positions (e.g. full-market incumbents like SN/DIS/MRNA)
+    # so they are NEVER missing from the screener table or skipped by daily MA200 emergency stop checks,
+    # even when their daily turnover drops outside the top-60 funnel.
+    if isinstance(prev_alloc, dict) and prev_alloc.get("positions"):
+        seen_all = {x["symbol"].upper() for x in universe}
+        for p in prev_alloc.get("positions", []):
+            sym = str(p.get("symbol") or "").upper().strip()
+            if not sym or sym in seen_all:
+                continue
+            seen_all.add(sym)
+            sleeve = str(p.get("sleeve") or "OFFENSE").upper()
+            universe.append({
+                "symbol": sym,
+                "eastmoney_secid": f"106.{sym}" if sym in ("SN", "DIS") else f"105.{sym}",
+                "role": "defense" if sleeve == "DEFENSE" else "offense",
+                "sector": str(p.get("sector") or "全市场持仓"),
+                "theme": str(p.get("theme") or "现役持仓标的"),
+                "custom": False,
+                "discovered": True,
+            })
+
     records: list[dict[str, Any]] = []
     errors: list[dict[str, str]] = []
 
@@ -1122,7 +1144,6 @@ def run_screener(
                 errors.append({"symbol": sym, "error": str(exc)})
 
     scored = _score_and_tag(records, rules, benchmark=benchmark)
-    prev_alloc = _load_previous_allocation()
     regime = evaluate_market_regime(scored, cfg["allocation"], prev_allocation=prev_alloc)
     signal_date = max((r["date"] for r in scored), default="")
 

@@ -278,6 +278,40 @@ class TestUsStockScreenerV2(unittest.TestCase):
         self.assertEqual(dh["failed_core_symbols"], ["FAIL1", "FAIL2"])
         self.assertFalse(dh["healthy"])
 
+    def test_held_full_market_incumbents_always_included_in_scan(self) -> None:
+        from unittest.mock import patch
+        import mu_quant.screener.engine as eng
+
+        df_ok = _make_synthetic_ohlcv(n=260, drift=0.002, vol=0.01, seed=77)
+        fake_cfg = {
+            "version": "screener-v2.2.0",
+            "name": "test",
+            "benchmark": "QQQ",
+            "rules": load_screener_config()["rules"],
+            "allocation": load_screener_config()["allocation"],
+            "presets": load_screener_config()["presets"],
+            "universe": [
+                {"symbol": "SPY", "eastmoney_secid": "107.SPY", "role": "benchmark", "sector": "ETF", "theme": "SPY"},
+                {"symbol": "QQQ", "eastmoney_secid": "105.QQQ", "role": "benchmark", "sector": "ETF", "theme": "QQQ"},
+            ],
+        }
+        prev_alloc = {
+            "signal_date": "2026-12-03",
+            "last_rebalance_date": "2026-12-01",
+            "regime": "BEAR_DEFENSE",
+            "positions": [{"symbol": "SN", "sleeve": "OFFENSE", "weight": 0.05, "discovered": True}],
+        }
+        with (
+            patch.object(eng, "load_screener_config", return_value=fake_cfg),
+            patch.object(eng, "_load_previous_allocation", return_value=prev_alloc),
+            patch.object(eng, "load_or_refresh_stock", return_value=df_ok),
+        ):
+            res = eng.run_screener(preset="all", refresh=False, scan_mode="curated", persist_allocation=False)
+        syms = [s["symbol"] for s in res["stocks"]]
+        self.assertIn("SN", syms)
+        # Core denominator must remain 2 (SPY + QQQ), unaffected by discovered incumbent SN
+        self.assertEqual(res["portfolio_plan"]["data_health"]["core_total"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()
