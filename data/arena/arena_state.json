@@ -1,28 +1,28 @@
 {
   "started_at": "2026-12-04",
-  "last_date": "2026-12-07",
-  "updated_at": "2026-12-08T05:41:58+00:00",
+  "last_date": "2026-12-08",
+  "updated_at": "2026-12-08T22:30:37+00:00",
   "benchmarks": {
     "SPY_base": 728.0800170898438,
     "QQQ_base": 654.4099731445312,
-    "SPY_equity": 99046.81,
-    "QQQ_equity": 98433.7
+    "SPY_equity": 99489.06,
+    "QQQ_equity": 99284.86
   },
   "accounts": {
     "v22_biweekly": {
       "strategy_id": "v22_biweekly",
       "name": "现役 v2.2.0 (双周纯选股)",
-      "cash": 19869.98,
-      "equity": 98442.8,
+      "cash": 19797.27,
+      "equity": 98368.01,
       "peak_equity": 100000.0,
-      "max_dd_pct": -1.56,
+      "max_dd_pct": -1.63,
       "shares": {
         "COST": 19.382826,
         "LLY": 15.080028,
         "XLP": 231.83909,
         "PANW": 10.542296,
         "CRWD": 18.646629,
-        "TSLA": 13.483995
+        "AAPL": 14.01106
       },
       "avg_cost": {
         "COST": 1118.0,
@@ -30,7 +30,7 @@
         "XLP": 93.47,
         "PANW": 474.28,
         "CRWD": 268.145,
-        "TSLA": 370.81
+        "AAPL": 350.63
       },
       "high_px": {
         "COST": 1118.0,
@@ -38,7 +38,7 @@
         "XLP": 93.47,
         "PANW": 474.28,
         "CRWD": 268.145,
-        "TSLA": 370.81
+        "AAPL": 354.05
       },
       "stop_px": {
         "COST": 916.76,
@@ -46,40 +46,33 @@
         "XLP": 76.645,
         "PANW": 388.91,
         "CRWD": 219.879,
-        "TSLA": 304.064
+        "AAPL": 290.321
       },
-      "pending_tw": {
-        "PANW": 0.05,
-        "CRWD": 0.05,
-        "AAPL": 0.05,
-        "COST": 0.2167,
-        "LLY": 0.2167,
-        "XLP": 0.2167
-      },
-      "pending_reason": "EMERGENCY_MA200_STOP(TSLA)",
+      "pending_tw": null,
+      "pending_reason": "",
       "spy_above_ma200": false,
       "qqq_above_ma200": false,
       "prev_regime": "BEAR_DEFENSE",
       "last_rebalance_date": "2026-12-07",
-      "last_action": "REBALANCE_QUEUED",
-      "last_reason": "EMERGENCY_MA200_STOP(TSLA)",
-      "trades_count": 6,
-      "total_cost_usd": 120.03
+      "last_action": "HOLD",
+      "last_reason": "HOLD (13d to next 14d rebalance)",
+      "trades_count": 8,
+      "total_cost_usd": 134.68
     },
     "route2_monthly_mdv": {
       "strategy_id": "route2_monthly_mdv",
       "name": "路线 2 (月度纯选股 + MaxDVol)",
-      "cash": 19869.98,
-      "equity": 98442.8,
+      "cash": 19797.27,
+      "equity": 98368.01,
       "peak_equity": 100000.0,
-      "max_dd_pct": -1.56,
+      "max_dd_pct": -1.63,
       "shares": {
         "COST": 19.382826,
         "LLY": 15.080028,
         "XLP": 231.83909,
         "PANW": 10.542296,
         "CRWD": 18.646629,
-        "TSLA": 13.483995
+        "AAPL": 14.01106
       },
       "avg_cost": {
         "COST": 1118.0,
@@ -87,7 +80,7 @@
         "XLP": 93.47,
         "PANW": 474.28,
         "CRWD": 268.145,
-        "TSLA": 370.81
+        "AAPL": 350.63
       },
       "high_px": {
         "COST": 1118.0,
@@ -95,7 +88,7 @@
         "XLP": 93.47,
         "PANW": 474.28,
         "CRWD": 268.145,
-        "TSLA": 370.81
+        "AAPL": 354.05
       },
       "stop_px": {
         "COST": 916.76,
@@ -103,40 +96,33 @@
         "XLP": 76.645,
         "PANW": 388.91,
         "CRWD": 219.879,
-        "TSLA": 304.064
+        "AAPL": 290.321
       },
-      "pending_tw": {
-        "PANW": 0.05,
-        "CRWD": 0.05,
-        "AAPL": 0.05,
-        "COST": 0.2167,
-        "LLY": 0.2167,
-        "XLP": 0.2167
-      },
-      "pending_reason": "EMERGENCY_MA200_STOP(TSLA)",
+      "pending_tw": null,
+      "pending_reason": "",
       "spy_above_ma200": false,
       "qqq_above_ma200": false,
       "prev_regime": "BEAR_DEFENSE",
       "last_rebalance_date": "2026-12-07",
-      "last_action": "REBALANCE_QUEUED",
-      "last_reason": "EMERGENCY_MA200_STOP(TSLA)",
-      "trades_count": 6,
-      "total_cost_usd": 120.03
+      "last_action": "HOLD",
+      "last_reason": "HOLD (27d to next 28d rebalance)",
+      "trades_count": 8,
+      "total_cost_usd": 134.68
     },
     "route1b_core_sat": {
       "strategy_id": "route1b_core_sat",
       "name": "路线 1B (核心QQQ + 卫星月度)",
-      "cash": 19869.98,
-      "equity": 98442.8,
+      "cash": 19797.27,
+      "equity": 98368.01,
       "peak_equity": 100000.0,
-      "max_dd_pct": -1.56,
+      "max_dd_pct": -1.63,
       "shares": {
         "COST": 19.382826,
         "LLY": 15.080028,
         "XLP": 231.83909,
         "PANW": 10.542296,
         "CRWD": 18.646629,
-        "TSLA": 13.483995
+        "AAPL": 14.01106
       },
       "avg_cost": {
         "COST": 1118.0,
@@ -144,7 +130,7 @@
         "XLP": 93.47,
         "PANW": 474.28,
         "CRWD": 268.145,
-        "TSLA": 370.81
+        "AAPL": 350.63
       },
       "high_px": {
         "COST": 1118.0,
@@ -152,7 +138,7 @@
         "XLP": 93.47,
         "PANW": 474.28,
         "CRWD": 268.145,
-        "TSLA": 370.81
+        "AAPL": 354.05
       },
       "stop_px": {
         "COST": 916.76,
@@ -160,25 +146,18 @@
         "XLP": 76.645,
         "PANW": 388.91,
         "CRWD": 219.879,
-        "TSLA": 304.064
+        "AAPL": 290.321
       },
-      "pending_tw": {
-        "PANW": 0.05,
-        "CRWD": 0.05,
-        "AAPL": 0.05,
-        "COST": 0.2167,
-        "LLY": 0.2167,
-        "XLP": 0.2167
-      },
-      "pending_reason": "EMERGENCY_MA200_STOP(TSLA)",
+      "pending_tw": null,
+      "pending_reason": "",
       "spy_above_ma200": false,
       "qqq_above_ma200": false,
       "prev_regime": "BEAR_DEFENSE",
       "last_rebalance_date": "2026-12-07",
-      "last_action": "REBALANCE_QUEUED",
-      "last_reason": "EMERGENCY_MA200_STOP(TSLA)",
-      "trades_count": 6,
-      "total_cost_usd": 120.03
+      "last_action": "HOLD",
+      "last_reason": "HOLD (27d to next 28d rebalance)",
+      "trades_count": 8,
+      "total_cost_usd": 134.68
     }
   }
 }
