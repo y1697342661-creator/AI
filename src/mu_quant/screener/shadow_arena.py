@@ -18,6 +18,7 @@ import argparse
 import datetime as dt
 import json
 import sys
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
@@ -140,17 +141,33 @@ def _save_state(state: dict[str, Any]) -> None:
 
 
 def _compute_snapshot_features(cfg: dict[str, Any], refresh: bool = False) -> tuple[str, dict[str, dict[str, Any]]]:
-    """Compute strictly causal T-day close indicators (including DVol60) for all 44 core symbols."""
+    """Compute strictly causal T-day close indicators (including DVol60) for all 44 core symbols concurrently."""
     feats: dict[str, dict[str, Any]] = {}
-    for item in cfg["universe"]:
-        sym = item["symbol"].upper()
+
+    def _load_one(item: dict[str, Any]) -> tuple[dict[str, Any], pd.DataFrame | None]:
         try:
             df = load_or_refresh_stock(item, refresh=refresh)
+            return item, df
         except Exception as exc:
-            log.warning("Arena skipped %s: %s", sym, exc)
-            continue
-        if df.empty or len(df) < 65:
-            continue
+            log.warning("Arena skipped %s: %s", item["symbol"], exc)
+            return item, None
+
+    loaded: list[tuple[dict[str, Any], pd.DataFrame]] = []
+    if refresh:
+        with ThreadPoolExecutor(max_workers=10) as pool:
+            futs = [pool.submit(_load_one, it) for it in cfg["universe"]]
+            for f in as_completed(futs):
+                it, df = f.result()
+                if df is not None and not df.empty and len(df) >= 65:
+                    loaded.append((it, df))
+    else:
+        for it in cfg["universe"]:
+            _, df = _load_one(it)
+            if df is not None and not df.empty and len(df) >= 65:
+                loaded.append((it, df))
+
+    for item, df in loaded:
+        sym = item["symbol"].upper()
         close = df["Close"]
         ret = close.pct_change()
         sma20 = close.rolling(20, min_periods=20).mean().iloc[-1]

@@ -71,6 +71,7 @@
       <span class="badge">纯虚拟前瞻记账 · 不碰券商接口 · 各 $100,000 本金 · 15bp 滑点</span>
     </div>
     <div class="nav">
+      <button class="btn" id="stepBtn" onclick="stepLatest()" style="background:#0f766e;border-color:#14b8a6;">⚡ 拉取最新行情并记账</button>
       <button class="btn primary" onclick="refreshAll()">🔄 刷新数据</button>
     </div>
   </header>
@@ -619,6 +620,25 @@
     async function refreshAll() {
       await loadArena();
       if (CURRENT_VIEW !== 'overview') await loadStrategyDetail(CURRENT_VIEW);
+    }
+
+    async function stepLatest() {
+      const btn = document.getElementById('stepBtn');
+      btn.disabled = true;
+      btn.textContent = '⏳ 正在拉取最新收盘日线并撮合...';
+      try {
+        const res = await fetch('/api/arena/step', { method: 'POST' });
+        const d = await res.json();
+        await refreshAll();
+        if (d.skipped) {
+          document.getElementById('statusLine').textContent += ' ｜ 已是最新收盘日，无需重复记账';
+        }
+      } catch (err) {
+        alert('拉取失败：' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '⚡ 拉取最新行情并记账';
+      }
     }
 
     loadArena();

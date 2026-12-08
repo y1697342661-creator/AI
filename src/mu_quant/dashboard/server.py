@@ -80,6 +80,19 @@ class DashboardHandler(BaseHTTPRequestHandler):
 
         self._send_json({"error": "Not found"}, status=404)
 
+    def do_POST(self) -> None:  # noqa: N802
+        parsed = urllib.parse.urlparse(self.path)
+        if parsed.path == "/api/arena/step":
+            try:
+                from mu_quant.screener.shadow_arena import step_arena
+                res = step_arena(refresh=True)
+                self._send_json(_clean_json({k: v for k, v in res.items() if k != "state"}))
+            except Exception as exc:  # noqa: BLE001
+                log.exception("Arena step API error")
+                self._send_json({"ok": False, "error": str(exc)}, status=500)
+            return
+        self._send_json({"error": "Not found"}, status=404)
+
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
         return
 

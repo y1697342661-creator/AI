@@ -7,6 +7,15 @@ on:
     - cron: "17 22 * * 1-5"
     - cron: "47 22 * * 1-5"
   workflow_dispatch:
+    inputs:
+      scan_mode:
+        description: "Legacy compatibility input for cron-job.org webhook"
+        required: false
+        default: "full_market"
+      preset:
+        description: "Legacy compatibility input for cron-job.org webhook"
+        required: false
+        default: "core_momentum"
 
 permissions:
   contents: write
