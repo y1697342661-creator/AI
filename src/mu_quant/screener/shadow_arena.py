@@ -648,13 +648,19 @@ def load_arena_strategy_detail(strategy_id: str) -> dict[str, Any]:
             continue
         try:
             df = pd.read_csv(p, parse_dates=["Date"]).set_index("Date").sort_index()
-            c = pd.to_numeric(df["Close"], errors="coerce").dropna()
+            for col in ("Open", "High", "Low", "Close", "Volume"):
+                df[col] = pd.to_numeric(df[col], errors="coerce")
+            df = df.dropna(subset=["Open", "High", "Low", "Close"])
+            c = df["Close"]
             ma20 = c.rolling(20, min_periods=20).mean()
             ma50 = c.rolling(50, min_periods=50).mean()
-            t = c.tail(60)
+            t = df.tail(60)
             spark_map[sym] = {
                 "dates": [str(d.date()) for d in t.index],
-                "close": [round(float(x), 2) for x in t],
+                "open": [round(float(x), 2) for x in t["Open"]],
+                "high": [round(float(x), 2) for x in t["High"]],
+                "low": [round(float(x), 2) for x in t["Low"]],
+                "close": [round(float(x), 2) for x in t["Close"]],
                 "ma20": [None if pd.isna(x) else round(float(x), 2) for x in ma20.tail(60)],
                 "ma50": [None if pd.isna(x) else round(float(x), 2) for x in ma50.tail(60)],
             }
