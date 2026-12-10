@@ -1,21 +1,21 @@
 {
   "started_at": "2026-12-04",
-  "last_date": "2026-12-09",
-  "updated_at": "2026-12-09T22:30:38+00:00",
+  "last_date": "2026-12-10",
+  "updated_at": "2026-12-10T22:30:41+00:00",
   "benchmarks": {
     "SPY_base": 728.0800170898438,
     "QQQ_base": 654.4099731445312,
-    "SPY_equity": 99542.63,
-    "QQQ_equity": 99889.98
+    "SPY_equity": 96624.0,
+    "QQQ_equity": 96667.23
   },
   "accounts": {
     "v22_biweekly": {
       "strategy_id": "v22_biweekly",
       "name": "现役 v2.2.0 (双周纯选股)",
       "cash": 19797.27,
-      "equity": 97506.29,
+      "equity": 95756.62,
       "peak_equity": 100000.0,
-      "max_dd_pct": -2.49,
+      "max_dd_pct": -4.24,
       "shares": {
         "COST": 19.382826,
         "LLY": 15.080028,
@@ -55,7 +55,7 @@
       "prev_regime": "BEAR_DEFENSE",
       "last_rebalance_date": "2026-12-07",
       "last_action": "HOLD",
-      "last_reason": "HOLD (12d to next 14d rebalance)",
+      "last_reason": "HOLD (11d to next 14d rebalance)",
       "trades_count": 8,
       "total_cost_usd": 134.68
     },
@@ -63,9 +63,9 @@
       "strategy_id": "route2_monthly_mdv",
       "name": "路线 2 (月度纯选股 + MaxDVol)",
       "cash": 19797.27,
-      "equity": 97506.29,
+      "equity": 95756.62,
       "peak_equity": 100000.0,
-      "max_dd_pct": -2.49,
+      "max_dd_pct": -4.24,
       "shares": {
         "COST": 19.382826,
         "LLY": 15.080028,
@@ -105,7 +105,7 @@
       "prev_regime": "BEAR_DEFENSE",
       "last_rebalance_date": "2026-12-07",
       "last_action": "HOLD",
-      "last_reason": "HOLD (26d to next 28d rebalance)",
+      "last_reason": "HOLD (25d to next 28d rebalance)",
       "trades_count": 8,
       "total_cost_usd": 134.68
     },
@@ -113,9 +113,9 @@
       "strategy_id": "route1b_core_sat",
       "name": "路线 1B (核心QQQ + 卫星月度)",
       "cash": 19797.27,
-      "equity": 97506.29,
+      "equity": 95756.62,
       "peak_equity": 100000.0,
-      "max_dd_pct": -2.49,
+      "max_dd_pct": -4.24,
       "shares": {
         "COST": 19.382826,
         "LLY": 15.080028,
@@ -155,7 +155,7 @@
       "prev_regime": "BEAR_DEFENSE",
       "last_rebalance_date": "2026-12-07",
       "last_action": "HOLD",
-      "last_reason": "HOLD (26d to next 28d rebalance)",
+      "last_reason": "HOLD (25d to next 28d rebalance)",
       "trades_count": 8,
       "total_cost_usd": 134.68
     }
