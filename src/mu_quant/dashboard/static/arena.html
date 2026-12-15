@@ -119,6 +119,20 @@
           <span>🧾 三策略全部虚拟成交流水（按 T+1 真实开盘价成交）</span>
           <span class="sub" id="tradesCount">0 笔</span>
         </h3>
+        <div class="toolbar">
+          <div class="pill-group" id="trStratPills">
+            <button class="pill on" data-s="ALL" onclick="setTradeStratFilter('ALL')">全部策略</button>
+            <button class="pill" data-s="v22_biweekly" onclick="setTradeStratFilter('v22_biweekly')">现役 v2.2.0</button>
+            <button class="pill" data-s="route2_monthly_mdv" onclick="setTradeStratFilter('route2_monthly_mdv')">路线 2</button>
+            <button class="pill" data-s="route1b_core_sat" onclick="setTradeStratFilter('route1b_core_sat')">路线 1B</button>
+          </div>
+          <div class="pill-group">
+            <input id="trSearchInput" type="text" placeholder="搜索代码 (如 TSLA, COST)..." oninput="TR_PAGE=1;renderTradesTable()" style="width:175px;" />
+            <button class="btn" id="trPrevBtn" style="padding:4px 10px;font-size:12px;" onclick="changeTradePage(-1)">◀ 上一页</button>
+            <span class="sub" id="trPageInfo">第 1 / 1 页</span>
+            <button class="btn" id="trNextBtn" style="padding:4px 10px;font-size:12px;" onclick="changeTradePage(1)">下一页 ▶</button>
+          </div>
+        </div>
         <div class="table-wrap">
           <table>
             <thead>
@@ -130,6 +144,15 @@
             <tbody id="tradesBody"></tbody>
           </table>
         </div>
+      </div>
+
+      <!-- Bottom 3-Strategy Holdings & Per-Stock P&L / Weight Breakdown -->
+      <div class="card">
+        <h3>
+          <span>📦 三策略当前持仓明细（各策略选股、单股占比与盈亏一目了然）</span>
+          <span class="sub">按最新收盘价估值 · 点击任意策略卡片可进入深度打分工作台</span>
+        </h3>
+        <div class="grid-3" id="holdingsCompareGrid"></div>
       </div>
     </div>
 
@@ -265,6 +288,9 @@
     let DET_SORT_KEY = 'rank';
     let DET_SORT_ASC = true;
     let INSPECT_SYM = null;
+    let TR_STRAT_FILTER = 'ALL';
+    let TR_PAGE = 1;
+    const TR_PAGE_SIZE = 10;
 
     function fmtUsd(v) { return '$' + Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
     function fmtPct(v, mult100 = false) {
@@ -546,11 +572,44 @@
         { key: 'QQQ', label: 'QQQ 基准', color: COLORS.QQQ, width: 1.5, dashed: true },
       ]);
 
-      document.getElementById('tradesCount').textContent = `${d.trades.length} 笔`;
+      TR_PAGE = 1;
+      renderTradesTable();
+      renderHoldingsCompare();
+    }
+
+    function setTradeStratFilter(sid) {
+      TR_STRAT_FILTER = sid;
+      TR_PAGE = 1;
+      document.querySelectorAll('#trStratPills .pill').forEach(el => el.classList.toggle('on', el.dataset.s === sid));
+      renderTradesTable();
+    }
+
+    function changeTradePage(delta) {
+      TR_PAGE += delta;
+      renderTradesTable();
+    }
+
+    function renderTradesTable() {
+      if (!ARENA_DATA) return;
+      const q = (document.getElementById('trSearchInput')?.value || '').trim().toUpperCase();
+      let list = [...(ARENA_DATA.trades || [])];
+      if (TR_STRAT_FILTER !== 'ALL') list = list.filter(t => t.strategy_id === TR_STRAT_FILTER);
+      if (q) list = list.filter(t => String(t.symbol || '').toUpperCase().includes(q) || String(t.reason || '').toUpperCase().includes(q));
+
+      const totalPages = Math.max(1, Math.ceil(list.length / TR_PAGE_SIZE));
+      TR_PAGE = Math.max(1, Math.min(totalPages, TR_PAGE));
+      const start = (TR_PAGE - 1) * TR_PAGE_SIZE;
+      const pageRows = list.slice(start, start + TR_PAGE_SIZE);
+
+      document.getElementById('tradesCount').textContent = `共 ${list.length} 笔（每页 ${TR_PAGE_SIZE} 笔）`;
+      document.getElementById('trPageInfo').textContent = `第 ${TR_PAGE} / ${totalPages} 页`;
+      document.getElementById('trPrevBtn').disabled = (TR_PAGE <= 1);
+      document.getElementById('trNextBtn').disabled = (TR_PAGE >= totalPages);
+
       const tb = document.getElementById('tradesBody');
-      tb.innerHTML = !d.trades.length
-        ? '<tr><td colspan="9" class="sub" style="text-align:center;padding:18px;">首日建仓单已排队，将在下个美股交易日开盘自动按真实开盘价成交记账</td></tr>'
-        : d.trades.map(t => `
+      tb.innerHTML = !pageRows.length
+        ? '<tr><td colspan="9" class="sub" style="text-align:center;padding:18px;">当前筛选条件下暂无成交记录</td></tr>'
+        : pageRows.map(t => `
             <tr>
               <td>${t.date}</td>
               <td><span class="pill" style="border-color:${COLORS[t.strategy_id] || '#334155'}">${NAMES[t.strategy_id] || t.strategy_id}</span></td>
@@ -562,6 +621,47 @@
               <td>$${Number(t.cost_usd).toFixed(2)}</td>
               <td class="sub">${t.reason || ''}</td>
             </tr>`).join('');
+    }
+
+    function renderHoldingsCompare() {
+      const grid = document.getElementById('holdingsCompareGrid');
+      if (!ARENA_DATA || !grid) return;
+      grid.innerHTML = ARENA_DATA.strategies.map(s => {
+        const c = COLORS[s.strategy_id] || '#3b82f6';
+        const totPl = Number(s.equity || 100000) - 100000;
+        const totCls = totPl >= 0 ? 'up' : 'dn';
+        const cashPct = s.equity > 0 ? (s.cash / s.equity * 100) : 100;
+        const rowsHtml = (s.positions || []).length
+          ? s.positions.map(p => {
+              const plUsd = (Number(p.last_price) - Number(p.avg_cost)) * Number(p.qty);
+              const plCls = plUsd >= 0 ? 'up' : 'dn';
+              return `
+                <div style="padding:8px 10px;background:#0c1324;border:1px solid #1d2a4a;border-radius:8px;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;">
+                    <span><b>${p.symbol}</b> <span class="pill" style="margin-left:4px;">占比 ${Number(p.weight_pct).toFixed(1)}%</span></span>
+                    <span class="${plCls}" style="font-weight:700;">${fmtSignedUsd(plUsd)} (${p.pl_pct >= 0 ? '+' : ''}${Number(p.pl_pct).toFixed(2)}%)</span>
+                  </div>
+                  <div style="display:flex;justify-content:space-between;font-size:11px;color:#8ea2cc;margin-top:4px;">
+                    <span>均价 $${Number(p.avg_cost).toFixed(2)} → 现价 $${Number(p.last_price).toFixed(2)}</span>
+                    <span>市值 ${fmtUsd(p.market_value)} (${p.qty}股)</span>
+                  </div>
+                  <div class="ftrack" style="margin-top:5px;height:5px;"><div class="ffill" style="width:${Math.min(100, Number(p.weight_pct) * 2.5).toFixed(1)}%;background:${c};"></div></div>
+                </div>`;
+            }).join('')
+          : '<div class="sub" style="padding:10px;text-align:center;">当前空仓</div>';
+        return `
+          <div style="background:#0f172a;border:1px solid #1f2c4d;border-top:3px solid ${c};border-radius:10px;padding:12px;display:grid;gap:8px;align-content:start;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+              <b style="font-size:14px;">${s.name}</b>
+              <span class="${totCls}" style="font-size:13px;font-weight:700;">总盈亏 ${fmtSignedUsd(totPl)} (${s.total_return_pct >= 0 ? '+' : ''}${s.total_return_pct.toFixed(2)}%)</span>
+            </div>
+            <div style="display:grid;gap:6px;">${rowsHtml}</div>
+            <div style="display:flex;justify-content:space-between;font-size:12px;padding:7px 10px;background:#0b1324;border:1px dashed #2b3c63;border-radius:8px;color:#cbd5e1;">
+              <span>💵 <b>纯现金防守</b> <span class="pill" style="margin-left:4px;">占比 ${cashPct.toFixed(1)}%</span></span>
+              <span><b>${fmtUsd(s.cash)}</b></span>
+            </div>
+          </div>`;
+      }).join('');
     }
 
     async function loadStrategyDetail(sid) {
