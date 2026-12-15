@@ -6,9 +6,11 @@ set "PYTHONPATH=%~dp0src"
 set "PY_EXE=python"
 if exist "E:\s\p\python.exe" set "PY_EXE=E:\s\p\python.exe"
 
-echo [1/3] 正在同步云端最新选股与模拟盘数据...
+echo [1/3] 正在同步云端最新三策略赛马数据...
 if exist "C:\Program Files\Git\cmd\git.exe" (
-    "C:\Program Files\Git\cmd\git.exe" pull --rebase --autostash origin main >nul 2>&1
+    "C:\Program Files\Git\cmd\git.exe" fetch origin main >nul 2>&1
+    "C:\Program Files\Git\cmd\git.exe" checkout origin/main -- data/arena/ data/screener/raw/ >nul 2>&1
+    "C:\Program Files\Git\cmd\git.exe" pull --ff-only origin main >nul 2>&1
 )
 
 echo [2/3] 正在启动美股选股与模拟盘监控服务 (8501)...
