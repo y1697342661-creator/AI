@@ -55,9 +55,9 @@ _SEV = {"BULL_OFFENSE": 0, "NEUTRAL_BALANCE": 1, "BEAR_DEFENSE": 2}
 
 STRATEGIES: dict[str, dict[str, Any]] = {
     "v22_biweekly": {
-        "name": "现役 v2.2.0 (双周纯选股)",
-        "short": "现役 v2.2.0",
-        "desc": "14天双周调仓 · DVol21限仓 · 进攻3只+防守3只",
+        "name": "方案 A · 双周纯选股 + 真避险",
+        "short": "方案 A · 双周",
+        "desc": "14天双周调仓 · DVol21限仓 · GLD/SGOV/SHY真避险",
         "cadence_days": 14,
         "use_max_dvol": False,
         "core_qqq": {"BULL_OFFENSE": 0.00, "NEUTRAL_BALANCE": 0.00, "BEAR_DEFENSE": 0.00},
@@ -66,24 +66,13 @@ STRATEGIES: dict[str, dict[str, Any]] = {
         "cash_fl":  {"BULL_OFFENSE": 0.00, "NEUTRAL_BALANCE": 0.10, "BEAR_DEFENSE": 0.20},
     },
     "route2_monthly_mdv": {
-        "name": "路线 2 (月度纯选股 + MaxDVol)",
-        "short": "路线 2 · 月度MaxDV",
-        "desc": "28天月度降频减磨 · max(DVol21,DVol60) · 20年盲测跑赢QQQ",
+        "name": "方案 B · 月度纯选股 + MaxDVol",
+        "short": "方案 B · 月度MaxDV",
+        "desc": "28天月度降频减磨 · max(DVol21,DVol60) · GLD/SGOV/SHY真避险",
         "cadence_days": 28,
         "use_max_dvol": True,
         "core_qqq": {"BULL_OFFENSE": 0.00, "NEUTRAL_BALANCE": 0.00, "BEAR_DEFENSE": 0.00},
         "sat_off":  {"BULL_OFFENSE": 0.80, "NEUTRAL_BALANCE": 0.45, "BEAR_DEFENSE": 0.15},
-        "defense":  {"BULL_OFFENSE": 0.20, "NEUTRAL_BALANCE": 0.45, "BEAR_DEFENSE": 0.65},
-        "cash_fl":  {"BULL_OFFENSE": 0.00, "NEUTRAL_BALANCE": 0.10, "BEAR_DEFENSE": 0.20},
-    },
-    "route1b_core_sat": {
-        "name": "路线 1B (核心QQQ + 卫星月度)",
-        "short": "路线 1B · 核心卫星",
-        "desc": "牛市50%QQQ底仓+30%龙头卫星 · 28天月度 · 极低回撤王",
-        "cadence_days": 28,
-        "use_max_dvol": True,
-        "core_qqq": {"BULL_OFFENSE": 0.50, "NEUTRAL_BALANCE": 0.25, "BEAR_DEFENSE": 0.00},
-        "sat_off":  {"BULL_OFFENSE": 0.30, "NEUTRAL_BALANCE": 0.20, "BEAR_DEFENSE": 0.15},
         "defense":  {"BULL_OFFENSE": 0.20, "NEUTRAL_BALANCE": 0.45, "BEAR_DEFENSE": 0.65},
         "cash_fl":  {"BULL_OFFENSE": 0.00, "NEUTRAL_BALANCE": 0.10, "BEAR_DEFENSE": 0.20},
     },
@@ -525,7 +514,6 @@ def step_arena(refresh: bool = False) -> dict[str, Any]:
         "date": sig_date,
         "v22_biweekly": state["accounts"]["v22_biweekly"]["equity"],
         "route2_monthly_mdv": state["accounts"]["route2_monthly_mdv"]["equity"],
-        "route1b_core_sat": state["accounts"]["route1b_core_sat"]["equity"],
         "SPY": bm["SPY_equity"],
         "QQQ": bm["QQQ_equity"],
     }

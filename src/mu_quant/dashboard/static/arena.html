@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>三策略虚拟赛马对比 · 美股量化前瞻模拟盘</title>
+  <title>双策略虚拟赛马对比 · 美股量化前瞻模拟盘</title>
   <style>
     :root { --bg:#0b1020; --panel:#11192e; --panel2:#0d1527; --border:#1f2c4d; --text:#e5ecff; --muted:#8ea2cc; --up:#22c55e; --dn:#ef4444; --blue:#3b82f6; --amb:#f59e0b; --purp:#a855f7; --teal:#14b8a6; }
     * { box-sizing:border-box; }
@@ -70,8 +70,8 @@
 <body>
   <header>
     <div class="brand">
-      <span>🏁 三策略虚拟模拟盘赛马场</span>
-      <span class="badge">纯虚拟前瞻记账 · 不碰券商接口 · 各 $100,000 本金 · 15bp 滑点</span>
+      <span>🏁 双策略虚拟模拟盘赛马场</span>
+      <span class="badge">纯虚拟前瞻记账 · GLD黄金+SGOV/SHY短债真避险 · 各 $100,000 本金 · 15bp 滑点</span>
     </div>
     <div class="nav">
       <button class="btn" id="stepBtn" onclick="stepLatest()" style="background:#0f766e;border-color:#14b8a6;">⚡ 拉取最新行情并记账</button>
@@ -84,30 +84,28 @@
     <div class="card" style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:12px; align-items:center;">
       <div>
         <div class="tab-bar" id="modeTabs">
-          <button class="tab-btn active" data-view="overview" onclick="switchView('overview')">🏁 三策略总览对比</button>
-          <button class="tab-btn" data-view="v22_biweekly" onclick="switchView('v22_biweekly')">🔵 现役 v2.2.0 详情</button>
-          <button class="tab-btn" data-view="route2_monthly_mdv" onclick="switchView('route2_monthly_mdv')">🟢 路线 2 (月度+MaxDV) 详情</button>
-          <button class="tab-btn" data-view="route1b_core_sat" onclick="switchView('route1b_core_sat')">🟣 路线 1B (核心QQQ+卫星) 详情</button>
+          <button class="tab-btn active" data-view="overview" onclick="switchView('overview')">🏁 双策略总览对比</button>
+          <button class="tab-btn" data-view="v22_biweekly" onclick="switchView('v22_biweekly')">🔵 方案 A (双周) 详情</button>
+          <button class="tab-btn" data-view="route2_monthly_mdv" onclick="switchView('route2_monthly_mdv')">🟢 方案 B (月度+MaxDV) 详情</button>
         </div>
         <div class="sub" id="statusLine" style="margin-top:6px;">正在加载三策略账本...</div>
       </div>
       <div class="sub" id="benchLine">-</div>
     </div>
 
-    <!-- Always-visible Clickable 3 Strategy Cards -->
-    <div class="grid-3" id="cardsGrid"></div>
+    <!-- Always-visible Clickable 2 Strategy Cards -->
+    <div class="grid-2" id="cardsGrid"></div>
 
     <!-- VIEW 1: OVERVIEW ARENA -->
     <div id="overviewSection" style="display:grid; gap:16px;">
       <div class="card">
         <h3>
-          <span>📊 五线净值走势对比（3策略 vs SPY vs QQQ）</span>
+          <span>📊 四线净值走势对比（双策略 vs SPY vs QQQ）</span>
           <span class="sub">点击上方任意策略卡片，即可打开它的完整专属选股 & 持仓工作台</span>
         </h3>
         <div class="legend">
-          <span><i class="dot" style="background:#3b82f6"></i>现役 v2.2.0 (双周)</span>
-          <span><i class="dot" style="background:#22c55e"></i>路线 2 (月度 + MaxDVol)</span>
-          <span><i class="dot" style="background:#a855f7"></i>路线 1B (50%QQQ + 卫星月度)</span>
+          <span><i class="dot" style="background:#3b82f6"></i>方案 A · 双周纯选股</span>
+          <span><i class="dot" style="background:#22c55e"></i>方案 B · 月度 + MaxDVol</span>
           <span><i class="dot" style="background:#94a3b8"></i>SPY 基准</span>
           <span><i class="dot" style="background:#f59e0b"></i>QQQ 基准</span>
         </div>
@@ -122,9 +120,8 @@
         <div class="toolbar">
           <div class="pill-group" id="trStratPills">
             <button class="pill on" data-s="ALL" onclick="setTradeStratFilter('ALL')">全部策略</button>
-            <button class="pill" data-s="v22_biweekly" onclick="setTradeStratFilter('v22_biweekly')">现役 v2.2.0</button>
-            <button class="pill" data-s="route2_monthly_mdv" onclick="setTradeStratFilter('route2_monthly_mdv')">路线 2</button>
-            <button class="pill" data-s="route1b_core_sat" onclick="setTradeStratFilter('route1b_core_sat')">路线 1B</button>
+            <button class="pill" data-s="v22_biweekly" onclick="setTradeStratFilter('v22_biweekly')">方案 A · 双周</button>
+            <button class="pill" data-s="route2_monthly_mdv" onclick="setTradeStratFilter('route2_monthly_mdv')">方案 B · 月度MaxDV</button>
           </div>
           <div class="pill-group">
             <input id="trSearchInput" type="text" placeholder="搜索代码 (如 TSLA, COST)..." oninput="TR_PAGE=1;renderTradesTable()" style="width:175px;" />
@@ -146,13 +143,13 @@
         </div>
       </div>
 
-      <!-- Bottom 3-Strategy Holdings & Per-Stock P&L / Weight Breakdown -->
+      <!-- Bottom 2-Strategy Holdings & Per-Stock P&L / Weight Breakdown -->
       <div class="card">
         <h3>
-          <span>📦 三策略当前持仓明细（各策略选股、单股占比与盈亏一目了然）</span>
+          <span>📦 双策略当前持仓明细（各策略选股、单股占比与盈亏一目了然）</span>
           <span class="sub">按最新收盘价估值 · 点击任意策略卡片可进入深度打分工作台</span>
         </h3>
-        <div class="grid-3" id="holdingsCompareGrid"></div>
+        <div class="grid-2" id="holdingsCompareGrid"></div>
       </div>
     </div>
 
@@ -276,9 +273,8 @@
       QQQ: '#f59e0b',
     };
     const NAMES = {
-      v22_biweekly: '现役 v2.2.0',
-      route2_monthly_mdv: '路线2·月度MaxDV',
-      route1b_core_sat: '路线1B·核心卫星',
+      v22_biweekly: '方案 A · 双周',
+      route2_monthly_mdv: '方案 B · 月度MaxDV',
     };
 
     let CURRENT_VIEW = 'overview';
@@ -565,9 +561,8 @@
 
       renderTopCards();
       renderMultiLineChart('chartBox', d.equity_curve, [
-        { key: 'v22_biweekly', label: '现役 v2.2.0', color: COLORS.v22_biweekly, width: 2.5 },
-        { key: 'route2_monthly_mdv', label: '路线2·月度MaxDV', color: COLORS.route2_monthly_mdv, width: 2.5 },
-        { key: 'route1b_core_sat', label: '路线1B·核心卫星', color: COLORS.route1b_core_sat, width: 2.5 },
+        { key: 'v22_biweekly', label: '方案 A · 双周', color: COLORS.v22_biweekly, width: 2.5 },
+        { key: 'route2_monthly_mdv', label: '方案 B · 月度MaxDV', color: COLORS.route2_monthly_mdv, width: 2.5 },
         { key: 'SPY', label: 'SPY 基准', color: COLORS.SPY, width: 1.5, dashed: true },
         { key: 'QQQ', label: 'QQQ 基准', color: COLORS.QQQ, width: 1.5, dashed: true },
       ]);

@@ -51,8 +51,7 @@ class TestShadowArena(unittest.TestCase):
                 self.assertTrue(r1["ok"])
                 self.assertFalse(r1["skipped"])
                 self.assertEqual(r1["trades_executed"], 0)
-                # Route 1B must queue QQQ core weight in BULL_OFFENSE; v2.2 & Route 2 must NOT
-                self.assertIn("QQQ", r1["state"]["accounts"]["route1b_core_sat"]["pending_tw"])
+                self.assertEqual(set(r1["state"]["accounts"].keys()), {"v22_biweekly", "route2_monthly_mdv"})
                 self.assertNotIn("QQQ", r1["state"]["accounts"]["v22_biweekly"]["pending_tw"])
                 self.assertNotIn("QQQ", r1["state"]["accounts"]["route2_monthly_mdv"]["pending_tw"])
 

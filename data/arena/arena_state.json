@@ -118,61 +118,6 @@
       "last_reason": "CONFIG_DEFENSE_UPGRADE(COST,LLY,XLP)",
       "trades_count": 8,
       "total_cost_usd": 134.68
-    },
-    "route1b_core_sat": {
-      "strategy_id": "route1b_core_sat",
-      "name": "路线 1B (核心QQQ + 卫星月度)",
-      "cash": 19797.27,
-      "equity": 98566.83,
-      "peak_equity": 100000.0,
-      "max_dd_pct": -6.39,
-      "shares": {
-        "COST": 19.382826,
-        "LLY": 15.080028,
-        "XLP": 231.83909,
-        "PANW": 10.542296,
-        "CRWD": 18.646629,
-        "AAPL": 14.01106
-      },
-      "avg_cost": {
-        "COST": 1118.0,
-        "LLY": 1437.0,
-        "XLP": 93.47,
-        "PANW": 474.28,
-        "CRWD": 268.145,
-        "AAPL": 350.63
-      },
-      "high_px": {
-        "COST": 1118.0,
-        "LLY": 1437.0,
-        "XLP": 93.47,
-        "PANW": 474.28,
-        "CRWD": 268.145,
-        "AAPL": 354.05
-      },
-      "stop_px": {
-        "COST": 916.76,
-        "LLY": 1178.34,
-        "XLP": 76.645,
-        "PANW": 388.91,
-        "CRWD": 219.879,
-        "AAPL": 290.321
-      },
-      "pending_tw": {
-        "PANW": 0.075,
-        "APP": 0.075,
-        "SHY": 0.325,
-        "SGOV": 0.325
-      },
-      "pending_reason": "CONFIG_DEFENSE_UPGRADE(COST,LLY,XLP)",
-      "spy_above_ma200": false,
-      "qqq_above_ma200": false,
-      "prev_regime": "BEAR_DEFENSE",
-      "last_rebalance_date": "2026-12-17",
-      "last_action": "REBALANCE_QUEUED",
-      "last_reason": "CONFIG_DEFENSE_UPGRADE(COST,LLY,XLP)",
-      "trades_count": 8,
-      "total_cost_usd": 134.68
     }
   }
 }
