@@ -1,123 +1,97 @@
 {
   "started_at": "2026-12-04",
-  "last_date": "2026-12-16",
-  "updated_at": "2026-12-18T01:49:07+00:00",
+  "last_date": "2026-12-18",
+  "updated_at": "2026-12-18T22:30:41+00:00",
   "benchmarks": {
     "SPY_base": 728.0800170898438,
     "QQQ_base": 654.4099731445312,
-    "SPY_equity": 95614.49,
-    "QQQ_equity": 97636.04
+    "SPY_equity": 99905.23,
+    "QQQ_equity": 103589.5
   },
   "accounts": {
     "v22_biweekly": {
       "strategy_id": "v22_biweekly",
       "name": "现役 v2.2.0 (双周纯选股)",
-      "cash": 19797.27,
-      "equity": 98566.83,
+      "cash": 14291.43,
+      "equity": 94358.49,
       "peak_equity": 100000.0,
       "max_dd_pct": -6.39,
       "shares": {
-        "COST": 19.382826,
-        "LLY": 15.080028,
-        "XLP": 231.83909,
-        "PANW": 10.542296,
-        "CRWD": 18.646629,
-        "AAPL": 14.01106
+        "PANW": 15.460972,
+        "SHY": 397.276451,
+        "SGOV": 321.25954,
+        "APP": 16.449516
       },
       "avg_cost": {
-        "COST": 1118.0,
-        "LLY": 1437.0,
-        "XLP": 93.47,
-        "PANW": 474.28,
-        "CRWD": 268.145,
-        "AAPL": 350.63
+        "PANW": 476.386,
+        "SHY": 81.1,
+        "SGOV": 100.29,
+        "APP": 452.0
       },
       "high_px": {
-        "COST": 1118.0,
-        "LLY": 1437.0,
-        "XLP": 93.47,
-        "PANW": 474.28,
-        "CRWD": 268.145,
-        "AAPL": 354.05
+        "PANW": 487.45,
+        "SHY": 81.11,
+        "SGOV": 100.29,
+        "APP": 491.71
       },
       "stop_px": {
-        "COST": 916.76,
-        "LLY": 1178.34,
-        "XLP": 76.645,
-        "PANW": 388.91,
-        "CRWD": 219.879,
-        "AAPL": 290.321
+        "PANW": 399.709,
+        "SHY": 66.51,
+        "SGOV": 82.238,
+        "APP": 403.202
       },
-      "pending_tw": {
-        "PANW": 0.075,
-        "APP": 0.075,
-        "SHY": 0.325,
-        "SGOV": 0.325
-      },
-      "pending_reason": "CONFIG_DEFENSE_UPGRADE(COST,LLY,XLP)",
+      "pending_tw": null,
+      "pending_reason": "",
       "spy_above_ma200": false,
       "qqq_above_ma200": false,
       "prev_regime": "BEAR_DEFENSE",
       "last_rebalance_date": "2026-12-17",
-      "last_action": "REBALANCE_QUEUED",
-      "last_reason": "CONFIG_DEFENSE_UPGRADE(COST,LLY,XLP)",
-      "trades_count": 8,
-      "total_cost_usd": 134.68
+      "last_action": "HOLD",
+      "last_reason": "HOLD (13d to next 14d rebalance)",
+      "trades_count": 17,
+      "total_cost_usd": 349.46
     },
     "route2_monthly_mdv": {
       "strategy_id": "route2_monthly_mdv",
       "name": "路线 2 (月度纯选股 + MaxDVol)",
-      "cash": 19797.27,
-      "equity": 98566.83,
+      "cash": 14291.43,
+      "equity": 94358.49,
       "peak_equity": 100000.0,
       "max_dd_pct": -6.39,
       "shares": {
-        "COST": 19.382826,
-        "LLY": 15.080028,
-        "XLP": 231.83909,
-        "PANW": 10.542296,
-        "CRWD": 18.646629,
-        "AAPL": 14.01106
+        "PANW": 15.460972,
+        "SHY": 397.276451,
+        "SGOV": 321.25954,
+        "APP": 16.449516
       },
       "avg_cost": {
-        "COST": 1118.0,
-        "LLY": 1437.0,
-        "XLP": 93.47,
-        "PANW": 474.28,
-        "CRWD": 268.145,
-        "AAPL": 350.63
+        "PANW": 476.386,
+        "SHY": 81.1,
+        "SGOV": 100.29,
+        "APP": 452.0
       },
       "high_px": {
-        "COST": 1118.0,
-        "LLY": 1437.0,
-        "XLP": 93.47,
-        "PANW": 474.28,
-        "CRWD": 268.145,
-        "AAPL": 354.05
+        "PANW": 487.45,
+        "SHY": 81.11,
+        "SGOV": 100.29,
+        "APP": 491.71
       },
       "stop_px": {
-        "COST": 916.76,
-        "LLY": 1178.34,
-        "XLP": 76.645,
-        "PANW": 388.91,
-        "CRWD": 219.879,
-        "AAPL": 290.321
+        "PANW": 399.709,
+        "SHY": 66.51,
+        "SGOV": 82.238,
+        "APP": 403.202
       },
-      "pending_tw": {
-        "PANW": 0.075,
-        "APP": 0.075,
-        "SHY": 0.325,
-        "SGOV": 0.325
-      },
-      "pending_reason": "CONFIG_DEFENSE_UPGRADE(COST,LLY,XLP)",
+      "pending_tw": null,
+      "pending_reason": "",
       "spy_above_ma200": false,
       "qqq_above_ma200": false,
       "prev_regime": "BEAR_DEFENSE",
       "last_rebalance_date": "2026-12-17",
-      "last_action": "REBALANCE_QUEUED",
-      "last_reason": "CONFIG_DEFENSE_UPGRADE(COST,LLY,XLP)",
-      "trades_count": 8,
-      "total_cost_usd": 134.68
+      "last_action": "HOLD",
+      "last_reason": "HOLD (27d to next 28d rebalance)",
+      "trades_count": 17,
+      "total_cost_usd": 349.46
     }
   }
 }
