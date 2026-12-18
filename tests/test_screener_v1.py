@@ -45,8 +45,7 @@ class TestUsStockScreenerV2(unittest.TestCase):
         roles = {x["role"] for x in cfg["universe"]}
         self.assertTrue({"offense", "defense", "benchmark"}.issubset(roles))
         def_syms = {x["symbol"] for x in cfg["universe"] if x["role"] == "defense"}
-        self.assertTrue({"USMV", "XLV", "WMT", "COST"}.issubset(def_syms))
-        self.assertTrue(def_syms.isdisjoint({"GLD", "TLT", "IEF", "SGOV"}))
+        self.assertTrue({"GLD", "SGOV", "SHY"}.issubset(def_syms))
 
     def test_ma200_hard_penalty_and_ranking(self) -> None:
         cfg = load_screener_config()

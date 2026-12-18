@@ -13,7 +13,7 @@
       "strategy_id": "v22_biweekly",
       "name": "现役 v2.2.0 (双周纯选股)",
       "cash": 19797.27,
-      "equity": 93611.62,
+      "equity": 98566.83,
       "peak_equity": 100000.0,
       "max_dd_pct": -6.39,
       "shares": {
@@ -48,14 +48,19 @@
         "CRWD": 219.879,
         "AAPL": 290.321
       },
-      "pending_tw": null,
-      "pending_reason": "",
+      "pending_tw": {
+        "PANW": 0.075,
+        "APP": 0.075,
+        "SHY": 0.325,
+        "SGOV": 0.325
+      },
+      "pending_reason": "CONFIG_DEFENSE_UPGRADE(COST,LLY,XLP)",
       "spy_above_ma200": false,
       "qqq_above_ma200": false,
       "prev_regime": "BEAR_DEFENSE",
-      "last_rebalance_date": "2026-12-07",
-      "last_action": "HOLD",
-      "last_reason": "HOLD (5d to next 14d rebalance)",
+      "last_rebalance_date": "2026-12-17",
+      "last_action": "REBALANCE_QUEUED",
+      "last_reason": "CONFIG_DEFENSE_UPGRADE(COST,LLY,XLP)",
       "trades_count": 8,
       "total_cost_usd": 134.68
     },
@@ -63,7 +68,7 @@
       "strategy_id": "route2_monthly_mdv",
       "name": "路线 2 (月度纯选股 + MaxDVol)",
       "cash": 19797.27,
-      "equity": 93611.62,
+      "equity": 98566.83,
       "peak_equity": 100000.0,
       "max_dd_pct": -6.39,
       "shares": {
@@ -98,14 +103,19 @@
         "CRWD": 219.879,
         "AAPL": 290.321
       },
-      "pending_tw": null,
-      "pending_reason": "",
+      "pending_tw": {
+        "PANW": 0.075,
+        "APP": 0.075,
+        "SHY": 0.325,
+        "SGOV": 0.325
+      },
+      "pending_reason": "CONFIG_DEFENSE_UPGRADE(COST,LLY,XLP)",
       "spy_above_ma200": false,
       "qqq_above_ma200": false,
       "prev_regime": "BEAR_DEFENSE",
-      "last_rebalance_date": "2026-12-07",
-      "last_action": "HOLD",
-      "last_reason": "HOLD (19d to next 28d rebalance)",
+      "last_rebalance_date": "2026-12-17",
+      "last_action": "REBALANCE_QUEUED",
+      "last_reason": "CONFIG_DEFENSE_UPGRADE(COST,LLY,XLP)",
       "trades_count": 8,
       "total_cost_usd": 134.68
     },
@@ -113,7 +123,7 @@
       "strategy_id": "route1b_core_sat",
       "name": "路线 1B (核心QQQ + 卫星月度)",
       "cash": 19797.27,
-      "equity": 93611.62,
+      "equity": 98566.83,
       "peak_equity": 100000.0,
       "max_dd_pct": -6.39,
       "shares": {
@@ -148,14 +158,19 @@
         "CRWD": 219.879,
         "AAPL": 290.321
       },
-      "pending_tw": null,
-      "pending_reason": "",
+      "pending_tw": {
+        "PANW": 0.075,
+        "APP": 0.075,
+        "SHY": 0.325,
+        "SGOV": 0.325
+      },
+      "pending_reason": "CONFIG_DEFENSE_UPGRADE(COST,LLY,XLP)",
       "spy_above_ma200": false,
       "qqq_above_ma200": false,
       "prev_regime": "BEAR_DEFENSE",
-      "last_rebalance_date": "2026-12-07",
-      "last_action": "HOLD",
-      "last_reason": "HOLD (19d to next 28d rebalance)",
+      "last_rebalance_date": "2026-12-17",
+      "last_action": "REBALANCE_QUEUED",
+      "last_reason": "CONFIG_DEFENSE_UPGRADE(COST,LLY,XLP)",
       "trades_count": 8,
       "total_cost_usd": 134.68
     }

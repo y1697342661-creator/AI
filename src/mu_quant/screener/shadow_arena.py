@@ -265,11 +265,22 @@ def _step_one_account(
             sh * (feats[s]["open"] if s in feats else avg_cost.get(s, 0.0))
             for s, sh in shares.items()
         )
-        # Sells first
+        # Sells first (also fallback to local raw CSV open price if a legacy held symbol was retired from universe)
         for sym in sorted(set(shares) | set(pending_tw)):
-            if sym not in feats:
-                continue
-            px = feats[sym]["open"]
+            if sym in feats:
+                px = feats[sym]["open"]
+            else:
+                p_csv = SCREENER_RAW_DIR / f"{sym}.csv"
+                px = 0.0
+                if p_csv.exists():
+                    try:
+                        df_leg = pd.read_csv(p_csv)
+                        if not df_leg.empty:
+                            px = float(df_leg["Open"].iloc[-1])
+                    except Exception:
+                        px = 0.0
+                if px <= 0:
+                    px = avg_cost.get(sym, 0.0)
             if px <= 0:
                 continue
             tw_s = float(pending_tw.get(sym, 0.0))
@@ -355,6 +366,7 @@ def _step_one_account(
     prev_reg = str(acct.get("prev_regime") or "")
     reg_downgraded = bool(prev_reg in _SEV and _SEV[cur_reg] > _SEV[prev_reg])
     ma200_broken = [s for s in shares if s != "QQQ" and s in feats and not feats[s]["above_ma200"]]
+    retired_holdings = [s for s in shares if s != "QQQ" and s not in feats]
 
     last_rb = str(acct.get("last_rebalance_date") or "")
     cadence = int(scfg["cadence_days"])
@@ -366,11 +378,12 @@ def _step_one_account(
             days_elapsed = cadence
 
     is_initial = (not last_rb)
-    is_rebal = is_initial or (days_elapsed >= cadence) or reg_downgraded or bool(ma200_broken)
+    is_rebal = is_initial or (days_elapsed >= cadence) or reg_downgraded or bool(ma200_broken) or bool(retired_holdings)
 
     if is_rebal:
         reason = (
             "INITIAL_ENTRY" if is_initial else
+            f"CONFIG_DEFENSE_UPGRADE({','.join(retired_holdings)})" if retired_holdings else
             f"EMERGENCY_REGIME_DOWNGRADE({prev_reg}->{cur_reg})" if reg_downgraded else
             f"EMERGENCY_MA200_STOP({','.join(ma200_broken)})" if ma200_broken else
             f"SCHEDULED_{cadence}D"

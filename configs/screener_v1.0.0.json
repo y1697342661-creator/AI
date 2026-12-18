@@ -1,6 +1,6 @@
 {
-  "version": "screener-v2.2.0",
-  "name": "美股攻守兼备·全市场漏斗选股与动态配置系统 (零杠杆 · MA200 · DVol风控)",
+  "version": "screener-v2.3.0",
+  "name": "美股攻守兼备·三策略真避险赛马系统 (零杠杆 · MA200 · GLD黄金+SGOV/SHY短债)",
   "benchmark": "QQQ",
   "macro_benchmarks": ["SPY", "QQQ"],
   "rules": {
@@ -54,7 +54,7 @@
     },
     "defense_shield": {
       "label": "防守避险盾牌",
-      "desc": "美股低波/医疗/消费/公用事业防御ETF与现金牛蓝筹：震荡与熊市对冲回撤，搭配纯现金防守"
+      "desc": "真避险资产（GLD黄金 + SGOV超短美债 + SHY短期美债）：与美股低相关，熊市真抗跌"
     },
     "breakout_52w": {
       "label": "52周新高主升浪",
@@ -110,14 +110,9 @@
     {"symbol": "NU",    "eastmoney_secid": "106.NU",    "role": "offense",   "sector": "金融科技与加密", "theme": "拉美高增长数字银行龙头"},
     {"symbol": "MSTR",  "eastmoney_secid": "105.MSTR",  "role": "offense",   "sector": "金融科技与加密", "theme": "BTC资产负债表高弹性代理"},
 
-    {"symbol": "USMV",  "eastmoney_secid": "107.USMV",  "role": "defense",   "sector": "防御行业与低波",  "theme": "美股最小波动率ETF·抗跌压舱石"},
-    {"symbol": "XLV",   "eastmoney_secid": "107.XLV",   "role": "defense",   "sector": "防御行业与低波",  "theme": "标普医疗健康ETF·弱周期防御"},
-    {"symbol": "XLP",   "eastmoney_secid": "107.XLP",   "role": "defense",   "sector": "防御行业与低波",  "theme": "标普必需消费ETF·现金流防御"},
-    {"symbol": "XLU",   "eastmoney_secid": "107.XLU",   "role": "defense",   "sector": "防御行业与低波",  "theme": "标普公用事业ETF·高股息防御"},
-    {"symbol": "WMT",   "eastmoney_secid": "105.WMT",   "role": "defense",   "sector": "防御蓝筹现金牛",  "theme": "沃尔玛·逆周期零售龙头"},
-    {"symbol": "COST",  "eastmoney_secid": "105.COST",  "role": "defense",   "sector": "防御蓝筹现金牛",  "theme": "开市客·会员制稳定现金流"},
-    {"symbol": "LLY",   "eastmoney_secid": "106.LLY",   "role": "defense",   "sector": "防御蓝筹现金牛",  "theme": "礼来·GLP-1医药成长防御"},
-    {"symbol": "JNJ",   "eastmoney_secid": "106.JNJ",   "role": "defense",   "sector": "防御蓝筹现金牛",  "theme": "强生·AAA评级医药消费基石"},
+    {"symbol": "GLD",   "eastmoney_secid": "107.GLD",   "role": "defense",   "sector": "真避险·黄金与美债", "theme": "SPDR黄金ETF·危机与通胀真避险"},
+    {"symbol": "SGOV",  "eastmoney_secid": "107.SGOV",  "role": "defense",   "sector": "真避险·黄金与美债", "theme": "0-3月超短美债ETF·近乎零回撤吃息"},
+    {"symbol": "SHY",   "eastmoney_secid": "105.SHY",   "role": "defense",   "sector": "真避险·黄金与美债", "theme": "1-3年短期美债ETF·降息周期稳健债"},
 
     {"symbol": "QQQ",   "eastmoney_secid": "105.QQQ",   "role": "benchmark", "sector": "宽基基准ETF",     "theme": "纳指100科技大盘基准"},
     {"symbol": "SPY",   "eastmoney_secid": "107.SPY",   "role": "benchmark", "sector": "宽基基准ETF",     "theme": "标普500全市场大盘基准"}
