@@ -1,19 +1,19 @@
 {
   "started_at": "2026-12-04",
-  "last_date": "2026-12-30",
-  "updated_at": "2026-12-30T22:30:42+00:00",
+  "last_date": "2026-12-31",
+  "updated_at": "2026-12-31T22:30:37+00:00",
   "benchmarks": {
     "SPY_base": 728.0800170898438,
     "QQQ_base": 654.4099731445312,
-    "SPY_equity": 100210.14,
-    "QQQ_equity": 102325.76
+    "SPY_equity": 99358.58,
+    "QQQ_equity": 101239.29
   },
   "accounts": {
     "v22_biweekly": {
       "strategy_id": "v22_biweekly",
       "name": "现役 v2.2.0 (双周纯选股)",
       "cash": 14291.43,
-      "equity": 95014.54,
+      "equity": 94775.9,
       "peak_equity": 100000.0,
       "max_dd_pct": -6.39,
       "shares": {
@@ -31,23 +31,29 @@
       "high_px": {
         "PANW": 522.92,
         "SHY": 81.15,
-        "SGOV": 100.4,
+        "SGOV": 100.46,
         "APP": 505.65
       },
       "stop_px": {
         "PANW": 428.794,
         "SHY": 66.543,
-        "SGOV": 82.328,
+        "SGOV": 82.377,
         "APP": 414.633
       },
-      "pending_tw": null,
-      "pending_reason": "",
+      "pending_tw": {
+        "PANW": 0.05,
+        "APP": 0.05,
+        "AMZN": 0.05,
+        "SGOV": 0.325,
+        "SHY": 0.325
+      },
+      "pending_reason": "SCHEDULED_14D",
       "spy_above_ma200": false,
       "qqq_above_ma200": false,
       "prev_regime": "BEAR_DEFENSE",
-      "last_rebalance_date": "2026-12-17",
-      "last_action": "HOLD",
-      "last_reason": "HOLD (1d to next 14d rebalance)",
+      "last_rebalance_date": "2026-12-31",
+      "last_action": "REBALANCE_QUEUED",
+      "last_reason": "SCHEDULED_14D",
       "trades_count": 17,
       "total_cost_usd": 349.46
     },
@@ -55,7 +61,7 @@
       "strategy_id": "route2_monthly_mdv",
       "name": "路线 2 (月度纯选股 + MaxDVol)",
       "cash": 14291.43,
-      "equity": 95014.54,
+      "equity": 94775.9,
       "peak_equity": 100000.0,
       "max_dd_pct": -6.39,
       "shares": {
@@ -73,13 +79,13 @@
       "high_px": {
         "PANW": 522.92,
         "SHY": 81.15,
-        "SGOV": 100.4,
+        "SGOV": 100.46,
         "APP": 505.65
       },
       "stop_px": {
         "PANW": 428.794,
         "SHY": 66.543,
-        "SGOV": 82.328,
+        "SGOV": 82.377,
         "APP": 414.633
       },
       "pending_tw": null,
@@ -89,7 +95,7 @@
       "prev_regime": "BEAR_DEFENSE",
       "last_rebalance_date": "2026-12-17",
       "last_action": "HOLD",
-      "last_reason": "HOLD (15d to next 28d rebalance)",
+      "last_reason": "HOLD (14d to next 28d rebalance)",
       "trades_count": 17,
       "total_cost_usd": 349.46
     }
